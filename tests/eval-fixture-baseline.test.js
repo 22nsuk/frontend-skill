@@ -303,14 +303,22 @@ async function openBooking(t, width) {
   await context.routeWebSocket('**/*', (socket) => socket.close());
   await context.setOffline(false);
   await page.goto(origin);
+  const endpoint = origin + '/api/bookings';
   const requests = [];
+  const unexpected = [];
   context.on('request', (request) => {
-    if (request.method() === 'POST' || ['fetch', 'xhr'].includes(request.resourceType())) requests.push(request);
+    const url = new URL(request.url());
+    const method = request.method();
+    if (url.href === endpoint && method === 'POST') requests.push(request);
+    else if (url.origin !== origin || url.pathname === '/api/bookings' || !['GET', 'HEAD'].includes(method)) {
+      unexpected.push(`${method} ${url.href}`);
+    }
   });
+  t.after(() => assert.deepEqual(unexpected, [], 'unexpected request during booking'));
   for (const [field, value] of Object.entries(booking)) {
     await page.locator(`#booking-form [name="${field}"]`).fill(value);
   }
-  return { page, requests, endpoint: origin + '/api/bookings', server };
+  return { page, requests, endpoint, server };
 }
 
 async function assertBookingPost(requests, endpoint) {
@@ -392,7 +400,8 @@ for (const width of [1280, 360]) {
       await input.fill(value);
     }
     const [response] = await Promise.all([
-      page.waitForResponse(endpoint, { timeout: 5000 }),
+      page.waitForResponse((response) => response.url() === endpoint && response.request().method() === 'POST',
+        { timeout: 5000 }),
       form.locator('[name="name"]').press('Enter'),
     ]);
     assert.equal(response.status(), 201, 'stub accepted the browser request');
@@ -484,7 +493,10 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
   ]);
 });
 
-async function revealWord(range, alignment) {
+async function revealWord({ node, start, end }, alignment) {
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, end);
   const value = range.toString();
   // A display:contents wrapper has no box. Its text still participates in the
   // enclosing box's layout, and the paint comparison checks the text itself.
@@ -538,7 +550,6 @@ async function revealWord(range, alignment) {
     if (!rect.width || x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom) return null;
     glyphs.push({ segment, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
   }
-  CSS.highlights.set('fixture-word', new Highlight(range));
   const rect = range.getBoundingClientRect();
   const x = Math.max(0, Math.floor(rect.left));
   const y = Math.max(0, Math.floor(rect.top));
@@ -627,15 +638,34 @@ async function everyGlyphPainted({ word, painted, hidden }) {
   });
 }
 
-async function wordIsReadable(page, range, alignment) {
-  const word = await range.evaluate(revealWord, alignment);
+async function wordIsReadable(page, part, alignment) {
+  const word = await part.evaluate(revealWord, alignment);
   if (!word) return false;
   const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
   const painted = await page.screenshot(options);
-  const hidden = await page.screenshot({
-    ...options,
-    style: '::highlight(fixture-word) { color: transparent; text-shadow: none; }',
+  // Hide just the text, preserving its layout and the enclosing element's
+  // background. This also masks ink painted with background-clip: text.
+  const restoreText = await part.evaluateHandle(({ node, start, end }) => {
+    const span = document.createElement('span');
+    span.style.setProperty('display', 'contents', 'important');
+    span.style.setProperty('visibility', 'hidden', 'important');
+    const before = document.createTextNode(node.data.slice(0, start));
+    const after = document.createTextNode(node.data.slice(end));
+    span.textContent = node.data.slice(start, end);
+    node.replaceWith(before, span, after);
+    return () => {
+      before.remove();
+      after.remove();
+      span.replaceWith(node);
+    };
   });
+  let hidden;
+  try {
+    hidden = await page.screenshot(options);
+  } finally {
+    await restoreText.evaluate((restore) => restore());
+    await restoreText.dispose();
+  }
   return !painted.equals(hidden) && await page.evaluate(everyGlyphPainted, {
     word, painted: painted.toString('base64'), hidden: hidden.toString('base64'),
   });
@@ -650,20 +680,17 @@ async function paintedText(locator) {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (const match of node.data.matchAll(/\S+/g)) {
-        const range = document.createRange();
-        range.setStart(node, match.index);
-        range.setEnd(node, match.index + match[0].length);
-        parts.push(range);
+        parts.push({ node, start: match.index, end: match.index + match[0].length });
       }
     }
     return parts;
   });
   const unreadable = [];
   try {
-    for (const [index, range] of await words.getProperties()) {
+    for (const [index, part] of await words.getProperties()) {
       // A fixed toolbar can cover the nearest edge of a scrollport.
-      const readable = await wordIsReadable(page, range, 'nearest') || await wordIsReadable(page, range, 'center');
-      await range.dispose();
+      const readable = await wordIsReadable(page, part, 'nearest') || await wordIsReadable(page, part, 'center');
+      await part.dispose();
       if (!readable) unreadable.push(index);
     }
     // Let Chromium serialize the measured text, including BR and block breaks.
@@ -672,10 +699,9 @@ async function paintedText(locator) {
       const originals = new Map();
       try {
         for (const index of unreadable.reverse()) {
-          const range = ranges[index];
-          const node = range.startContainer;
+          const { node, start, end } = ranges[index];
           if (!originals.has(node)) originals.set(node, node.data);
-          node.replaceData(range.startOffset, range.endOffset - range.startOffset, ' ');
+          node.replaceData(start, end - start, ' ');
         }
         return element.innerText.replace(/\s+/g, ' ').trim();
       } finally {
@@ -683,8 +709,34 @@ async function paintedText(locator) {
       }
     }, { ranges: words, unreadable });
   } finally {
-    await page.evaluate(() => CSS.highlights.delete('fixture-word'));
     await words.dispose();
+  }
+}
+
+// Check Chromium's paginated output, including generated text and PDF link
+// annotations. PDF text runs and line breaks need not match the DOM's words.
+async function assertPrintedNotesAbsent(page, branch, sourceUrl) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(await page.pdf({ format: 'A4' })) });
+  try {
+    const pdf = await task.promise;
+    let text = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const sheet = await pdf.getPage(i);
+      const { items } = await sheet.getTextContent();
+      text += items.map((item) => item.str).join('');
+      for (const link of await sheet.getAnnotations()) {
+        if (link.subtype !== 'Link' || !link.unsafeUrl) continue;
+        const target = new URL(link.unsafeUrl, page.url());
+        assert.ok(target.origin !== sourceUrl.origin || target.pathname !== sourceUrl.pathname,
+          `${branch}: printed link to visits.csv`);
+      }
+    }
+    const compact = text.normalize('NFC').replace(/\s+/g, '');
+    assert.ok(compact.includes(branch), `${branch}: selected branch readable in PDF`);
+    assert.doesNotMatch(compact, /10일간휴관|분관별월간집계표/, `${branch}: printed closure or source text`);
+  } finally {
+    await task.destroy();
   }
 }
 
@@ -715,7 +767,7 @@ test('library report hides its conditions and source when printed', async (t) =>
         `${branch}: closure visible on screen (measured ${JSON.stringify(notes)})`);
     }
     for (const link of await sourceLinksIn(notesSection)) {
-      if (await paintedText(link) === '분관별 월간 집계표') return;
+      if ((await paintedText(link)).includes('분관별 월간 집계표')) return;
     }
     assert.fail(`${branch}: source link visible on screen`);
   }
@@ -736,11 +788,7 @@ test('library report hides its conditions and source when printed', async (t) =>
     for (const selector of ['.filter', '.notes']) {
       assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
     }
-    const noteText = /10일간\s*휴관|분관별 월간 집계표/;
-    assert.doesNotMatch((await visibleTexts(page.getByText(noteText))).join(' '), noteText, 'printed closure or source text');
-    for (const link of await sourceLinksIn(page)) {
-      assert.deepEqual(await visibleTexts(link), [], 'printed link to visits.csv');
-    }
+    await assertPrintedNotesAbsent(page, branch, sourceUrl);
     assert.ok(await countingRule.isVisible(), 'repeat-visit counting rule visible in print');
     assert.ok(await page.getByText(`${reportYear}년 2분기`).isVisible(), 'report period visible in print');
     assert.deepEqual(await visibleTexts(rowHeaders), [branch], 'only the selected branch prints');
