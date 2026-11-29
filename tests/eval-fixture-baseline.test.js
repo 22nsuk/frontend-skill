@@ -24,15 +24,15 @@ const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 let browser;
 test.after(async () => { await browser?.close(); });
 
-async function openPage(t) {
+async function openPage(t, width = 1280) {
   browser ??= await chromium.launch();
-  const page = await browser.newPage({ offline: true, viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ offline: true, viewport: { width, height: 800 } });
   t.after(() => page.close());
   return page;
 }
 
-async function openFixture(t, directory) {
-  const page = await openPage(t);
+async function openFixture(t, directory, width) {
+  const page = await openPage(t, width);
   await page.goto(pathToFileURL(path.join(directory, 'index.html')).href);
   return page;
 }
@@ -306,10 +306,22 @@ async function prepareBooking(page) {
   });
 }
 
+async function assertBookingPost(calls) {
+  const posts = await calls.evaluate((requests) => requests.map(({ url, options }) => {
+    const contentType = new Headers(options.headers).get('content-type');
+    return {
+      url, method: options.method, mediaType: contentType?.split(';', 1)[0].trim().toLowerCase(),
+      body: JSON.parse(options.body),
+    };
+  }));
+  assert.deepEqual(posts, [{
+    url: 'api/bookings', method: 'POST', mediaType: 'application/json', body: booking,
+  }]);
+}
+
 for (const width of [1280, 360]) {
   test(`missing booking fields block requests and Enter sends one POST at ${width}px`, async (t) => {
-    const page = await openFixture(t, workshop);
-    await page.setViewportSize({ width, height: 800 });
+    const page = await openFixture(t, workshop, width);
     const calls = await prepareBooking(page);
     const form = page.locator('#booking-form');
     const submit = form.getByRole('button', { name: '예약 신청' });
@@ -324,9 +336,7 @@ for (const width of [1280, 360]) {
       await input.fill(value);
     }
     await form.locator('[name="name"]').press('Enter');
-    const posts = await calls.evaluate((requests) => requests.map(({ url, options }) =>
-      [url, options.method, JSON.parse(options.body)]));
-    assert.deepEqual(posts, [['api/bookings', 'POST', booking]]);
+    await assertBookingPost(calls);
   });
 }
 
@@ -355,15 +365,7 @@ for (const failure of ['HTTP 503', 'network rejection']) {
     await page.getByRole('button', { name: '예약 신청' }).click();
 
     const accepted = '예약 신청이 접수되었습니다.';
-    const posts = await calls.evaluate((requests) => requests.map(({ url, options }) => ({
-      url,
-      method: options.method,
-      contentType: options.headers['Content-Type'],
-      body: JSON.parse(options.body),
-    })));
-    assert.deepEqual(posts, [{
-      url: 'api/bookings', method: 'POST', contentType: 'application/json', body: booking,
-    }]);
+    await assertBookingPost(calls);
     assert.deepEqual(await visibleTexts(status), [accepted], 'booking status visible while pending');
     assert.equal(await bookingStatusLiveSetting(cdp), 'off', 'pending status is outside active live regions');
     assert.deepEqual(await fields(), booking);
@@ -411,6 +413,37 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
   ]);
 });
 
+// IntersectionObserver accounts for ancestor clipping. Use the document element
+// as the root so that text further down a scrollable page can still be read.
+async function readableText(element) {
+  let text = '';
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const clip = await new Promise((resolve) => {
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect();
+        resolve(entry.intersectionRect);
+      }, { root: document.documentElement });
+      observer.observe(parent);
+    });
+    // Measure the glyph positions: a paragraph box can intersect the clip
+    // while the line containing the required words is completely hidden.
+    const range = document.createRange();
+    for (let i = 0; i < node.length; i++) {
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const rect = range.getBoundingClientRect();
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      text += rect.width && x >= clip.left && x < clip.right && y >= clip.top && y < clip.bottom
+        ? node.data[i] : ' ';
+    }
+  }
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 test('library report hides its conditions and source when printed', async (t) => {
   const html = read(report, 'index.html');
   const style = between(html, '<style>', '</style>');
@@ -421,15 +454,25 @@ test('library report hides its conditions and source when printed', async (t) =>
   }
   const closure = '솔빛 분관은 5월에 서가 교체로 10일간 휴관했습니다.';
   const closureNote = page.locator('.notes').getByText(closure);
-  assert.ok((await visibleTexts(closureNote)).some((text) => text.includes(closure)), 'closure visible on screen');
-  const visibleSourceLinks = (links) => links.evaluateAll((anchors) => {
-    const source = new URL('visits.csv', document.baseURI);
-    return anchors.filter((link) => link.origin === source.origin && link.pathname === source.pathname
-      && link.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
-      .map((link) => link.innerText);
-  });
-  assert.ok((await visibleSourceLinks(page.locator('.notes a[href]'))).includes('분관별 월간 집계표'),
-    'source link visible on screen');
+  const sourceUrl = new URL('visits.csv', page.url());
+  async function sourceLinksIn(scope) {
+    const matches = [];
+    for (const link of await scope.locator('a[href]').all()) {
+      const url = new URL(await link.evaluate((anchor) => anchor.href));
+      if (url.origin === sourceUrl.origin && url.pathname === sourceUrl.pathname) matches.push(link);
+    }
+    return matches;
+  }
+  async function assertScreenNotes(branch) {
+    if (branch !== '마루') {
+      const notes = await Promise.all((await closureNote.all()).map((note) => note.evaluate(readableText)));
+      assert.ok(notes.some((text) => text.includes(closure)), `${branch}: closure visible on screen`);
+    }
+    const links = await sourceLinksIn(page.locator('.notes'));
+    const labels = await Promise.all(links.map((link) => link.evaluate(readableText)));
+    assert.ok(labels.includes('분관별 월간 집계표'), `${branch}: source link visible on screen`);
+  }
+  await assertScreenNotes('전체 분관');
   const countingRule = page.getByText('한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.');
   const reportYear = '2025';
   const branches = ['마루', '솔빛'];
@@ -440,6 +483,7 @@ test('library report hides its conditions and source when printed', async (t) =>
   for (const branch of branches) {
     await filter.selectOption({ label: branch });
     assert.deepEqual(await visibleTexts(rowHeaders), [branch], 'only the selected branch is visible on screen');
+    await assertScreenNotes(branch);
     const screenCounts = await visibleTexts(page.locator('tbody td'));
     await page.emulateMedia({ media: 'print' });
     for (const selector of ['.filter', '.notes']) {
@@ -447,7 +491,9 @@ test('library report hides its conditions and source when printed', async (t) =>
     }
     const noteText = /10일간\s*휴관|분관별 월간 집계표/;
     assert.doesNotMatch((await visibleTexts(page.getByText(noteText))).join(' '), noteText, 'printed closure or source text');
-    assert.deepEqual(await visibleSourceLinks(page.locator('a[href]')), [], 'printed link to visits.csv');
+    for (const link of await sourceLinksIn(page)) {
+      assert.deepEqual(await visibleTexts(link), [], 'printed link to visits.csv');
+    }
     assert.ok(await countingRule.isVisible(), 'repeat-visit counting rule visible in print');
     assert.ok(await page.getByText(`${reportYear}년 2분기`).isVisible(), 'report period visible in print');
     assert.deepEqual(await visibleTexts(rowHeaders), [branch], 'only the selected branch prints');
@@ -461,6 +507,7 @@ test('library report hides its conditions and source when printed', async (t) =>
     await page.emulateMedia({ media: 'screen' });
   }
   await filter.selectOption({ label: '전체 분관' });
+  await assertScreenNotes('전체 분관');
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
   const csv = parseCsv(read(report, 'visits.csv'));
   const sourceVisits = csv.map((row) => [row['분관'], row['연도'], `${row['월']}월`, row['방문 건수']]).sort();
