@@ -198,7 +198,7 @@ impl Driver<'_> {
         for case in [Case::Clean, Case::Sparse, Case::Dense] {
             let name = case.name();
             let after = evidence.join(format!("{name}.json"));
-            let (entries, stdout, status) = case.comparison(entries);
+            let (entries, stdout, status) = case.comparison(entries)?;
             write_snapshot(&after, root, &later, &entries)?;
             self.measure(&format!("compare ({name})"), || {
                 self.run("compare", [&before, &after], status, &stdout)

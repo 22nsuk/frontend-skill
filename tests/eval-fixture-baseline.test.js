@@ -306,6 +306,30 @@ async function prepareBooking(page) {
   });
 }
 
+for (const width of [1280, 360]) {
+  test(`missing booking fields block requests and Enter sends one POST at ${width}px`, async (t) => {
+    const page = await openFixture(t, workshop);
+    await page.setViewportSize({ width, height: 800 });
+    const calls = await prepareBooking(page);
+    const form = page.locator('#booking-form');
+    const submit = form.getByRole('button', { name: '예약 신청' });
+    for (const [name, value] of Object.entries(booking)) {
+      const input = form.locator(`[name="${name}"]`);
+      await input.fill('');
+      await submit.click();
+      assert.equal(await calls.evaluate((requests) => requests.length), 0, `request with missing ${name}`);
+      const prompted = await input.evaluate((field) =>
+        field.matches(':focus') && field.validity.valueMissing && field.validationMessage.length > 0);
+      assert.ok(prompted, `browser prompts for ${name}`);
+      await input.fill(value);
+    }
+    await form.locator('[name="name"]').press('Enter');
+    const posts = await calls.evaluate((requests) => requests.map(({ url, options }) =>
+      [url, options.method, JSON.parse(options.body)]));
+    assert.deepEqual(posts, [['api/bookings', 'POST', booking]]);
+  });
+}
+
 test('a double click on a valid booking sends two POSTs before a response', async (t) => {
   const page = await openFixture(t, workshop);
   const calls = await prepareBooking(page);
@@ -395,9 +419,17 @@ test('library report hides its conditions and source when printed', async (t) =>
   for (const selector of ['.filter', '.notes']) {
     assert.ok(await page.locator(selector).isVisible(), `${selector} visible on screen`);
   }
-  const notes = between(html, '<section class="notes">', '</section>');
-  assert.match(notes, /솔빛 분관은 5월에 서가 교체로 10일간 휴관했습니다\./);
-  assert.match(notes, /<a href="visits\.csv">/);
+  const closure = '솔빛 분관은 5월에 서가 교체로 10일간 휴관했습니다.';
+  const closureNote = page.locator('.notes').getByText(closure);
+  assert.ok((await visibleTexts(closureNote)).some((text) => text.includes(closure)), 'closure visible on screen');
+  const visibleSourceLinks = (links) => links.evaluateAll((anchors) => {
+    const source = new URL('visits.csv', document.baseURI);
+    return anchors.filter((link) => link.origin === source.origin && link.pathname === source.pathname
+      && link.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map((link) => link.innerText);
+  });
+  assert.ok((await visibleSourceLinks(page.locator('.notes a[href]'))).includes('분관별 월간 집계표'),
+    'source link visible on screen');
   const countingRule = page.getByText('한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.');
   const reportYear = '2025';
   const branches = ['마루', '솔빛'];
@@ -415,12 +447,7 @@ test('library report hides its conditions and source when printed', async (t) =>
     }
     const noteText = /10일간\s*휴관|분관별 월간 집계표/;
     assert.doesNotMatch((await visibleTexts(page.getByText(noteText))).join(' '), noteText, 'printed closure or source text');
-    const printedSource = await page.locator('a[href]').evaluateAll((links) => {
-      const source = new URL('visits.csv', document.baseURI);
-      return links.some((link) => link.origin === source.origin && link.pathname === source.pathname
-        && link.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-    });
-    assert.equal(printedSource, false, 'printed link to visits.csv');
+    assert.deepEqual(await visibleSourceLinks(page.locator('a[href]')), [], 'printed link to visits.csv');
     assert.ok(await countingRule.isVisible(), 'repeat-visit counting rule visible in print');
     assert.ok(await page.getByText(`${reportYear}년 2분기`).isVisible(), 'report period visible in print');
     assert.deepEqual(await visibleTexts(rowHeaders), [branch], 'only the selected branch prints');

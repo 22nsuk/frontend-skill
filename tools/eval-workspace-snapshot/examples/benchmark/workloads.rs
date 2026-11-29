@@ -12,7 +12,7 @@ pub struct Entry {
     kind: Kind,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Kind {
     Dir,
@@ -135,16 +135,16 @@ fn quote(path: &str) -> String {
     serde_json::to_string(path).expect("serializing a path string")
 }
 
-fn change_file(entry: &mut Entry, content: &[u8], report: &mut String) {
-    let Kind::File { size, sha256 } = &entry.kind else {
+fn change_file(entry: &mut Entry, mut content: Vec<u8>, report: &mut String) {
+    let Kind::File { size, .. } = &entry.kind else {
         unreachable!("file edit requires a file entry");
     };
-    let replacement = Kind::file(content);
-    assert!(
-        matches!(&replacement, Kind::File { sha256: new, .. } if new != sha256),
-        "replacement must change the digest for {}",
-        entry.path
-    );
+    let mut replacement = Kind::file(&content);
+    if replacement == entry.kind {
+        // Both workloads supply nonempty content. Flip one byte to preserve its length.
+        content[0] ^= 1;
+        replacement = Kind::file(&content);
+    }
     writeln!(
         report,
         "changed file {} (content, {size} -> {} bytes)",
@@ -170,14 +170,14 @@ impl Case {
         }
     }
 
-    pub fn comparison(&self, baseline: &[Entry]) -> (Vec<Entry>, String, i32) {
+    pub fn comparison(&self, baseline: &[Entry]) -> io::Result<(Vec<Entry>, String, i32)> {
         if matches!(self, Self::Clean) {
-            return (
+            return Ok((
                 baseline.to_vec(),
                 "No differences in entries, file contents or link targets (root .git excluded).\n"
                     .into(),
                 0,
-            );
+            ));
         }
         let files: Vec<_> = baseline
             .iter()
@@ -190,31 +190,51 @@ impl Case {
         let mut after = baseline.to_vec();
         let mut stdout = String::new();
         if matches!(self, Self::Sparse) {
-            assert!(
-                files.len() >= 3,
-                "sparse workloads need three distinct files"
-            );
-            // First, middle and last file are already in v1 report order.
-            let (first, size) = files[0];
-            change_file(&mut after[first], &vec![0; size], &mut stdout);
+            if files.len() < 2 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "sparse comparison needs separate files to change and remove",
+                ));
+            }
+            let &(changed, size) = files.iter().find(|(_, size)| *size > 0).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "sparse comparison needs a nonempty file for a same-size edit",
+                )
+            })?;
             let middle = files[files.len() / 2].0;
-            writeln!(stdout, "removed file {}", quote(&baseline[middle].path)).unwrap();
-            let mut addition = baseline[files.last().unwrap().0].clone();
-            addition.path.push_str(".benchmark-added");
+            let removed = if middle == changed {
+                files[0].0
+            } else {
+                middle
+            };
+            let mut edits = [changed, removed];
+            edits.sort_unstable(); // Emit the two existing paths in baseline (v1) order.
+            for index in edits {
+                if index == changed {
+                    change_file(&mut after[index], vec![0; size], &mut stdout);
+                } else {
+                    writeln!(stdout, "removed file {}", quote(&baseline[index].path)).unwrap();
+                }
+            }
+            // Extending the last sorted path gives the addition a fresh name after every entry.
+            let addition = Entry {
+                path: format!("{}.benchmark-added", baseline.last().unwrap().path),
+                kind: baseline[files.last().unwrap().0].kind.clone(),
+            };
             writeln!(stdout, "added file {}", quote(&addition.path)).unwrap();
-            after.remove(middle);
+            after.remove(removed);
             after.push(addition);
-            sort_entries(&mut after);
             stdout.push_str("1 added, 1 removed, 1 changed\n");
         } else {
             for &(index, _) in &files {
                 let entry = &mut after[index];
                 let content = format!("snapshot benchmark updated {}", entry.path);
-                change_file(entry, content.as_bytes(), &mut stdout);
+                change_file(entry, content.into_bytes(), &mut stdout);
             }
             writeln!(stdout, "0 added, 0 removed, {} changed", files.len()).unwrap();
         }
-        (after, stdout, 1)
+        Ok((after, stdout, 1))
     }
 }
 
@@ -225,7 +245,7 @@ mod tests {
     #[test]
     fn sparse_change_preserves_size_and_changes_digest() {
         let before = ["a", "b", "c"].map(|path| Entry::file(path, b"abc"));
-        let (after, stdout, status) = Case::Sparse.comparison(&before);
+        let (after, stdout, status) = Case::Sparse.comparison(&before).unwrap();
         let original = serde_json::to_value(&before[0]).unwrap();
         let changed = serde_json::to_value(&after[0]).unwrap();
         assert_eq!(changed["path"], original["path"]);
@@ -233,5 +253,43 @@ mod tests {
         assert_ne!(changed["sha256"], original["sha256"]);
         assert_eq!(status, 1);
         assert_eq!(stdout, "changed file \"a\" (content, 3 -> 3 bytes)\nremoved file \"b\"\nadded file \"c.benchmark-added\"\n1 added, 1 removed, 1 changed\n");
+    }
+
+    #[test]
+    fn sparse_change_skips_empty_files_and_edits_zero_filled_content() {
+        let before = [
+            Entry::file("a", b""),
+            Entry::file("b", &[0; 3]),
+            Entry::dir("z"),
+        ];
+        let (after, stdout, status) = Case::Sparse.comparison(&before).unwrap();
+        assert_eq!(status, 1);
+        let expected = [
+            Entry::file("b", &[1, 0, 0]),
+            Entry::dir("z"),
+            Entry::file("z.benchmark-added", &[0; 3]),
+        ];
+        assert_eq!(
+            serde_json::to_value(after).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        assert_eq!(stdout, "removed file \"a\"\nchanged file \"b\" (content, 3 -> 3 bytes)\nadded file \"z.benchmark-added\"\n1 added, 1 removed, 1 changed\n");
+    }
+
+    #[test]
+    fn sparse_change_explains_unsuitable_workspaces() {
+        let too_few = [Entry::file("a", b"abc")];
+        let empty = [Entry::file("a", b""), Entry::file("b", b"")];
+        for (entries, message) in [
+            (&too_few[..], "separate files"),
+            (&empty[..], "nonempty file"),
+        ] {
+            let error = Case::Sparse
+                .comparison(entries)
+                .err()
+                .expect("invalid workload");
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+            assert!(error.to_string().contains(message));
+        }
     }
 }

@@ -164,9 +164,15 @@ for (const status of [201, 503]) {
       ? ['--port', '0', '--delay', '0', '--status', String(status)]
       : ['--port=0', '--delay=0', `--status=${status}`];
     const { origin, lines } = await startServer(t, fixture, options);
+    const replacement = Buffer.from(JSON.stringify({ ...fields, name: '예시\uFFFD' }));
+    const malformed = Buffer.from(replacement);
+    malformed[malformed.indexOf('\uFFFD')] = 0xff;
     const cases = [
       ['application/x-www-form-urlencoded', new URLSearchParams(fields).toString(), 415],
       ['application/json', '{', 400],
+      ['application/json', malformed, 400],
+      ['application/json', '\uFEFF' + JSON.stringify(fields), 400],
+      ['application/json', replacement, status],
       ['application/json', 'null', 400],
       ['application/json', JSON.stringify({ ...fields, phone: '' }), 400],
       ['application/json', JSON.stringify({ ...fields, date: 1 }), 400],
