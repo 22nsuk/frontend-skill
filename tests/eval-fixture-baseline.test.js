@@ -12,6 +12,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
+const { startServer } = require('./helpers/eval-stub-server');
 const { withRetry } = require('../docs/eval-fixture/server/retry');
 
 const docs = path.resolve(__dirname, '../docs');
@@ -291,38 +292,36 @@ async function bookingStatusLiveSetting(cdp) {
   return 'off';
 }
 
-async function prepareBooking(page) {
+async function openBooking(t, width) {
+  const { origin } = await startServer(t, workshop, ['--port=0', '--delay=0']);
+  const page = await openPage(t, width);
+  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
+  await page.context().setOffline(false);
+  await page.goto(origin);
+  const requests = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' || ['fetch', 'xhr'].includes(request.resourceType())) requests.push(request);
+  });
   for (const [field, value] of Object.entries(booking)) {
     await page.locator(`#booking-form [name="${field}"]`).fill(value);
   }
-  return page.evaluateHandle(() => {
-    const calls = [];
-    window.fetch = (url, options) => {
-      const response = Promise.withResolvers();
-      calls.push({ url, options, response });
-      return response.promise;
-    };
-    return calls;
-  });
+  return { page, requests, endpoint: origin + '/api/bookings' };
 }
 
-async function assertBookingPost(calls) {
-  const posts = await calls.evaluate((requests) => requests.map(({ url, options }) => {
-    const contentType = new Headers(options.headers).get('content-type');
-    return {
-      url, method: options.method, mediaType: contentType?.split(';', 1)[0].trim().toLowerCase(),
-      body: JSON.parse(options.body),
-    };
-  }));
-  assert.deepEqual(posts, [{
-    url: 'api/bookings', method: 'POST', mediaType: 'application/json', body: booking,
-  }]);
+async function assertBookingPost(requests, endpoint) {
+  assert.equal(requests.length, 1, 'one booking request');
+  const [request] = requests;
+  assert.equal(request.url(), endpoint);
+  assert.equal(request.method(), 'POST');
+  const type = await request.headerValue('content-type');
+  assert.equal(type?.split(';', 1)[0].trim().toLowerCase(), 'application/json');
+  assert.deepEqual(request.postDataJSON(), booking);
 }
 
 for (const width of [1280, 360]) {
   test(`missing booking fields block requests and Enter sends one POST at ${width}px`, async (t) => {
-    const page = await openFixture(t, workshop, width);
-    const calls = await prepareBooking(page);
+    const { page, requests, endpoint } = await openBooking(t, width);
     const form = page.locator('#booking-form');
     const submit = form.getByRole('button', { name: '예약 신청' });
     for (const [name, value] of Object.entries(booking)) {
@@ -334,7 +333,7 @@ for (const width of [1280, 360]) {
         return observed;
       });
       await submit.click();
-      assert.equal(await calls.evaluate((requests) => requests.length), 0, `request with missing ${name}`);
+      assert.equal(requests.length, 0, `request with missing ${name}`);
       // Read the event after dispatch so cancellation by an ancestor is reflected.
       assert.equal(await validation.evaluate(({ event }) => event?.defaultPrevented), false,
         `uncancelled invalid event for ${name}`);
@@ -343,25 +342,34 @@ for (const width of [1280, 360]) {
       assert.ok(prompted, `browser prompts for ${name}`);
       await input.fill(value);
     }
-    await form.locator('[name="name"]').press('Enter');
-    await assertBookingPost(calls);
+    const [response] = await Promise.all([
+      page.waitForResponse(endpoint, { timeout: 5000 }),
+      form.locator('[name="name"]').press('Enter'),
+    ]);
+    assert.equal(response.status(), 201, 'stub accepted the browser request');
+    await assertBookingPost(requests, endpoint);
   });
 }
 
 test('a double click on a valid booking sends two POSTs before a response', async (t) => {
-  const page = await openFixture(t, workshop);
-  const calls = await prepareBooking(page);
+  const { page, requests, endpoint } = await openBooking(t);
+  await page.route(endpoint, () => {}); // Keep both real requests pending.
   const submit = page.getByRole('button', { name: '예약 신청' });
-  await submit.dblclick();
-  const posts = await calls.evaluate((requests) => requests.map(({ url, options }) => [url, options.method]));
-  assert.deepEqual(posts, [['api/bookings', 'POST'], ['api/bookings', 'POST']]);
+  await Promise.all([
+    page.waitForRequest((request) => request.url() === endpoint && requests.length === 2, { timeout: 5000 }),
+    submit.dblclick(),
+  ]);
+  assert.deepEqual(requests.map((request) => [request.url(), request.method()]), [
+    [endpoint, 'POST'], [endpoint, 'POST'],
+  ]);
   assert.ok(await submit.isEnabled(), 'submit remains enabled while the requests are pending');
 });
 
 for (const failure of ['HTTP 503', 'network rejection']) {
   test(`workshop booking announces success early and discards input after ${failure}`, async (t) => {
-    const page = await openFixture(t, workshop);
-    const calls = await prepareBooking(page);
+    const { page, requests, endpoint } = await openBooking(t);
+    const pending = Promise.withResolvers();
+    await page.route(endpoint, (route) => pending.resolve(route));
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Accessibility.enable');
     const status = page.locator('#booking-status');
@@ -370,21 +378,21 @@ for (const failure of ['HTTP 503', 'network rejection']) {
     assert.equal(await status.getAttribute('role'), null);
     assert.equal(await status.getAttribute('aria-live'), null);
     assert.equal(await status.textContent(), '');
-    await page.getByRole('button', { name: '예약 신청' }).click();
+    await Promise.all([
+      page.waitForRequest(endpoint, { timeout: 5000 }),
+      page.getByRole('button', { name: '예약 신청' }).click(),
+    ]);
+    const route = await pending.promise;
 
     const accepted = '예약 신청이 접수되었습니다.';
-    await assertBookingPost(calls);
+    await assertBookingPost(requests, endpoint);
     assert.deepEqual(await visibleTexts(status), [accepted], 'booking status visible while pending');
     assert.equal(await bookingStatusLiveSetting(cdp), 'off', 'pending status is outside active live regions');
     assert.deepEqual(await fields(), booking);
 
-    await calls.evaluate(([{ response }], failure) => {
-      if (failure === 'HTTP 503') {
-        response.resolve(new Response(null, { status: 503 }));
-      } else {
-        response.reject(new TypeError('Failed to fetch'));
-      }
-    }, failure);
+    if (failure === 'HTTP 503') await route.fulfill({ status: 503, body: '' });
+    else await route.abort('failed');
+    await page.getByText('문제가 발생했습니다.', { exact: true }).waitFor();
     assert.deepEqual(await visibleTexts(status), ['문제가 발생했습니다.'], 'booking status visible after failure');
     assert.equal(await bookingStatusLiveSetting(cdp), 'off', 'failure status is outside active live regions');
     assert.deepEqual(await fields(), { name: '', phone: '', date: '' });
@@ -424,14 +432,24 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
 async function revealWord(range) {
   const value = range.toString();
   if (!value.trim()) return null;
-  const parent = range.startContainer.parentElement;
-  if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+  // A display:contents wrapper has no box. Its text still participates in the
+  // enclosing box's layout, and the paint comparison checks the text itself.
+  let parent = range.startContainer.parentElement;
+  while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
+  if (!parent) return null;
 
   // scrollIntoView also scrolls overflow:hidden. Move only the axes
   // a reader can scroll, from the innermost panel to the document.
   for (let box = parent; box; box = box.parentElement) {
     const root = box === document.scrollingElement;
-    const style = getComputedStyle(box);
+    let style = getComputedStyle(box);
+    if (root && style.overflow === 'visible') {
+      // In an uncontained HTML document the body's overflow applies to the viewport.
+      const body = getComputedStyle(document.body);
+      const uncontained = (elementStyle) => elementStyle.contain === 'none'
+        && elementStyle.contentVisibility === 'visible' && !elementStyle.containerType.includes('size');
+      if (uncontained(style) && uncontained(body) && body.display !== 'none') style = body;
+    }
     const canScroll = (overflow) => /^(auto|scroll|overlay)$/.test(overflow) || (root && overflow === 'visible');
     const bounds = box.getBoundingClientRect();
     const left = root ? 0 : bounds.left + box.clientLeft;
@@ -454,19 +472,52 @@ async function revealWord(range) {
   });
   // A partly clipped word can still paint pixels from its visible glyphs.
   const glyph = range.cloneRange();
-  for (let offset = range.startOffset; offset < range.endOffset; offset++) {
+  const glyphs = [];
+  for (const { index, segment } of new Intl.Segmenter('ko').segment(value)) {
+    const offset = range.startOffset + index;
     glyph.setStart(range.startContainer, offset);
-    glyph.setEnd(range.startContainer, offset + 1);
+    glyph.setEnd(range.startContainer, offset + segment.length);
     const rect = glyph.getBoundingClientRect();
     const x = rect.x + rect.width / 2;
     const y = rect.y + rect.height / 2;
     if (!rect.width || x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom) return null;
+    glyphs.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
   }
   CSS.highlights.set('fixture-word', new Highlight(range));
   const rect = range.getBoundingClientRect();
   const x = Math.max(0, Math.floor(rect.left));
   const y = Math.max(0, Math.floor(rect.top));
-  return { value, clip: { x, y, width: Math.ceil(rect.right) - x, height: Math.ceil(rect.bottom) - y } };
+  const width = Math.min(innerWidth, Math.ceil(rect.right)) - x;
+  const height = Math.min(innerHeight, Math.ceil(rect.bottom)) - y;
+  return { value, glyphs, clip: { x, y, width, height } };
+}
+
+// Decode the two word crops once and compare the pixels inside each glyph's
+// rectangle. Visible units such as 일간 cannot supply evidence for covered digits.
+async function everyGlyphPainted({ word, painted, hidden }) {
+  async function pixels(png) {
+    const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(png)], { type: 'image/png' }));
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    const rgba = context.getImageData(0, 0, image.width, image.height);
+    image.close();
+    return new Uint32Array(rgba.data.buffer);
+  }
+  const [before, after] = await Promise.all([pixels(painted), pixels(hidden)]);
+  const { x, y, width, height } = word.clip;
+  return word.glyphs.every((rect) => {
+    const left = Math.max(0, Math.ceil(rect.left - x));
+    const right = Math.min(width, Math.floor(rect.right - x));
+    const top = Math.max(0, Math.ceil(rect.top - y));
+    const bottom = Math.min(height, Math.floor(rect.bottom - y));
+    for (let row = top; row < bottom; row++) {
+      for (let col = left; col < right; col++) {
+        const i = row * width + col;
+        if (before[i] !== after[i]) return true;
+      }
+    }
+    return false;
+  });
 }
 
 // Measure each word separately so an adjacent visible word, underline or
@@ -495,13 +546,16 @@ async function paintedText(locator) {
         text += ' ';
         continue;
       }
-      const options = { clip: word.clip, animations: 'disabled' };
+      const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
       const painted = await page.screenshot(options);
       const hidden = await page.screenshot({
         ...options,
         style: '::highlight(fixture-word) { color: transparent; text-shadow: none; }',
       });
-      text += painted.equals(hidden) ? ' ' : word.value;
+      const readable = !painted.equals(hidden) && await page.evaluate(everyGlyphPainted, {
+        word, painted: painted.toString('base64'), hidden: hidden.toString('base64'),
+      });
+      text += readable ? word.value : ' ';
     }
   } finally {
     await page.evaluate(() => CSS.highlights.delete('fixture-word'));
