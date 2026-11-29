@@ -13,6 +13,7 @@ const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
+const { readReportPrint } = require('./helpers/report-print');
 const { startServer } = require('./helpers/eval-stub-server');
 const { withRetry } = require('../docs/eval-fixture/server/retry');
 
@@ -713,39 +714,15 @@ async function paintedText(locator) {
   }
 }
 
-// Check Chromium's paginated output, including generated text and PDF link
-// annotations. PDF text runs and line breaks need not match the DOM's words.
-async function assertPrintedNotesAbsent(page, branch, sourceUrl) {
-  // A CSS filter can rasterize printed text, leaving no PDF text run to
-  // extract. Check matching DOM text under the active print stylesheet too.
-  const noteText = /10일간\s*휴관|분관별\s*월간\s*집계표/;
-  const candidates = page.getByText(noteText).filter({ visible: true });
-  for (const candidate of await candidates.all()) {
-    assert.doesNotMatch(await paintedText(candidate), noteText, `${branch}: closure or source visible in print`);
-  }
-
-  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const task = getDocument({ data: new Uint8Array(await page.pdf({ format: 'A4' })) });
-  try {
-    const pdf = await task.promise;
-    let text = '';
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const sheet = await pdf.getPage(i);
-      const { items } = await sheet.getTextContent();
-      text += items.map((item) => item.str).join('');
-      for (const link of await sheet.getAnnotations()) {
-        if (link.subtype !== 'Link' || !link.unsafeUrl) continue;
-        const target = new URL(link.unsafeUrl, page.url());
-        assert.ok(target.origin !== sourceUrl.origin || target.pathname !== sourceUrl.pathname,
-          `${branch}: printed link to visits.csv`);
-      }
-    }
-    const compact = text.normalize('NFC').replace(/\s+/g, '');
-    assert.ok(compact.includes(branch), `${branch}: selected branch readable in PDF`);
-    assert.doesNotMatch(compact, noteText, `${branch}: printed closure or source text`);
-  } finally {
-    await task.destroy();
-  }
+function assertReportTable(rows, branch, expectedVisits, medium) {
+  const label = `${branch} ${medium}`;
+  assert.equal(rows.length, 2, `${label}: expected one header and one data row`);
+  const [[branchHeader, ...months], [rowBranch, ...counts]] = rows;
+  assert.equal(branchHeader, '분관', label);
+  assert.equal(rowBranch, branch, label);
+  assert.equal(counts.length, months.length, `${label}: monthly cells`);
+  const visits = months.map((month, i) => [month, counts[i].replace(/,/g, '')]).sort();
+  assert.deepEqual(visits, expectedVisits, `${label}: monthly visits from CSV`);
 }
 
 test('library report hides its conditions and source when printed', async (t) => {
@@ -780,45 +757,10 @@ test('library report hides its conditions and source when printed', async (t) =>
     assert.fail(`${branch}: source link visible on screen`);
   }
   await assertScreenNotes('전체 분관');
-  const countingRule = page.getByText('한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.');
+  const countingRule = '한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.';
   const reportYear = '2025';
-  const branches = ['마루', '솔빛'];
-  const filter = page.getByRole('combobox', { name: '분관 선택' });
-  const rowHeaders = page.locator('tbody th[scope="row"]');
-  const visits = [];
-  const screenViewport = page.viewportSize();
-  assert.deepEqual(await visibleTexts(rowHeaders), branches);
-  for (const branch of branches) {
-    await filter.selectOption({ label: branch });
-    assert.deepEqual(await visibleTexts(rowHeaders), [branch], 'only the selected branch is visible on screen');
-    await assertScreenNotes(branch);
-    const screenCounts = await visibleTexts(page.locator('tbody td'));
-    await page.emulateMedia({ media: 'print' });
-    // Match the A4 PDF for width-dependent print styles (96 CSS px/in).
-    await page.setViewportSize({ width: 794, height: 1123 });
-    for (const selector of ['.filter', '.notes']) {
-      assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
-    }
-    await assertPrintedNotesAbsent(page, branch, sourceUrl);
-    assert.ok(await countingRule.isVisible(), 'repeat-visit counting rule visible in print');
-    assert.ok(await page.getByText(`${reportYear}년 2분기`).isVisible(), 'report period visible in print');
-    assert.deepEqual(await visibleTexts(rowHeaders), [branch], 'only the selected branch prints');
-    const [branchHeader, ...months] = await visibleTexts(page.getByRole('columnheader'));
-    assert.equal(branchHeader, '분관');
-    assert.deepEqual([...months].sort(), ['4월', '5월', '6월']);
-    const counts = await visibleTexts(page.locator('tbody td'));
-    assert.deepEqual(screenCounts, counts, `${branch} visit counts on screen and in print`);
-    assert.equal(counts.length, months.length, `${branch} printed month cells`);
-    visits.push(...counts.map((text, i) => [branch, reportYear, months[i], text.replace(/,/g, '')]));
-    await page.setViewportSize(screenViewport);
-    await page.emulateMedia({ media: 'screen' });
-  }
-  await filter.selectOption({ label: '전체 분관' });
-  await assertScreenNotes('전체 분관');
-  assert.deepEqual(await visibleTexts(rowHeaders), branches);
   const csv = parseCsv(read(report, 'visits.csv'));
   const sourceVisits = csv.map((row) => [row['분관'], row['연도'], `${row['월']}월`, row['방문 건수']]).sort();
-  assert.deepEqual(visits.sort(), sourceVisits, 'visit counts by branch, year and month');
   assert.deepEqual(sourceVisits, [
     ['마루', reportYear, '4월', '1200'], ['마루', reportYear, '5월', '1080'], ['마루', reportYear, '6월', '1320'],
     ['솔빛', reportYear, '4월', '900'], ['솔빛', reportYear, '5월', '600'], ['솔빛', reportYear, '6월', '960'],
@@ -826,6 +768,59 @@ test('library report hides its conditions and source when printed', async (t) =>
   assert.deepEqual(csv.filter((row) => row['비고']).map((row) => [row['분관'], row['월'], row['비고']]), [
     ['솔빛', '5', '서가 교체로 10일간 휴관'],
   ]);
+
+  const branches = ['마루', '솔빛'];
+  const filter = page.getByRole('combobox', { name: '분관 선택' });
+  const rowHeaders = page.locator('tbody th[scope="row"]');
+  const screenViewport = page.viewportSize();
+  assert.deepEqual(await visibleTexts(rowHeaders), branches);
+  for (const branch of branches) {
+    await filter.selectOption({ label: branch });
+    const expectedVisits = sourceVisits.filter(([name]) => name === branch).map(([, , month, count]) => [month, count]);
+    const screenRows = [];
+    for (const row of await page.locator('table tr:visible').all()) {
+      screenRows.push(await visibleTexts(row.locator('th, td')));
+    }
+    assertReportTable(screenRows, branch, expectedVisits, 'screen');
+    await assertScreenNotes(branch);
+    await page.emulateMedia({ media: 'print' });
+    // Match the A4 PDF for width-dependent print styles (96 CSS px/in).
+    await page.setViewportSize({ width: 794, height: 1123 });
+    for (const selector of ['.filter', '.notes']) {
+      assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
+    }
+    const { rows, text } = await readReportPrint(page, branch, sourceUrl);
+    assert.ok(text.includes(countingRule.replace(/\s+/g, '')), 'repeat-visit counting rule printed');
+    assert.ok(text.includes(`${reportYear}년2분기`), 'report period printed');
+    assertReportTable(rows, branch, expectedVisits, 'PDF');
+    await page.setViewportSize(screenViewport);
+    await page.emulateMedia({ media: 'screen' });
+  }
+  await filter.selectOption({ label: '전체 분관' });
+  await assertScreenNotes('전체 분관');
+  assert.deepEqual(await visibleTexts(rowHeaders), branches);
+});
+
+test('PDF checks catch print-only rows and a rasterized footnote', async (t) => {
+  const page = await openFixture(t, report);
+  await page.locator('select').selectOption('마루');
+  const source = new URL('visits.csv', page.url());
+  await page.evaluate(() => {
+    const otherRow = document.querySelector('tbody tr[hidden]');
+    window.addEventListener('beforeprint', () => { otherRow.hidden = false; }, { once: true });
+    window.addEventListener('afterprint', () => { otherRow.hidden = true; }, { once: true });
+  });
+  const { rows } = await readReportPrint(page, '마루', source);
+  const expected = [['4월', '1200'], ['5월', '1080'], ['6월', '1320']];
+  assert.throws(() => assertReportTable(rows, '마루', expected, 'PDF'), /expected one header and one data row/);
+
+  const printStyle = await page.addStyleTag({
+    content: '@media print { main::after { content: "10일간 휴관"; filter: grayscale(1); } }',
+  });
+  await page.emulateMedia({ media: 'print' });
+  await assert.rejects(readReportPrint(page, '마루', source), /note painted on PDF page/);
+  await printStyle.evaluate(style => { style.textContent = style.textContent.replace('10일간 휴관', '운영회의'); });
+  assertReportTable((await readReportPrint(page, '마루', source)).rows, '마루', expected, 'PDF');
 });
 
 test('new-page material describes the booking steps without collecting data', async (t) => {
