@@ -323,9 +323,56 @@ async function assertBookingPost(requests, endpoint) {
   assert.deepEqual(request.postDataJSON(), booking);
 }
 
+// Chromium paints its date validation bubble above the document. Hiding the
+// document during capture isolates that surface without moving focus or layout.
+const validationSurface = {
+  style: 'html { opacity: 0 !important; } html, body { background: transparent !important; }',
+  animations: 'disabled',
+};
+
+async function waitForValidationSurface(page, matches, description) {
+  const deadline = performance.now() + 4000;
+  let previous;
+  do {
+    const frame = await page.screenshot(validationSurface);
+    if (matches(frame, previous)) return frame;
+    previous = frame;
+    await delay(80);
+  } while (performance.now() < deadline);
+  assert.fail(description);
+}
+
+async function assertValidationPrompt(input, name, cdp, blank) {
+  const message = await input.evaluate((field) =>
+    field.matches(':focus') && field.validity.valueMissing ? field.validationMessage.trim() : '');
+  assert.ok(message, `focused missing ${name} has a validation message`);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  // Chromium exposes its own validation bubble as an alert without a DOM node.
+  const nativeAlert = nodes.some((node) => !node.ignored && !node.backendDOMNodeId && node.role.value === 'alert'
+    && node.name?.value.includes(message));
+  if (nativeAlert) return;
+  if (name !== 'date') assert.fail(`native validation prompt visible for ${name}`);
+
+  // The segmented date editor can paint the bubble without an AX alert.
+  // Capture the submit result first, dismiss it, then compare a native reference.
+  const page = input.page();
+  const shown = await waitForValidationSurface(page,
+    (frame, previous) => previous?.equals(frame) && !frame.equals(blank), 'native validation prompt visible for date');
+  await input.evaluate((field) => {
+    field.blur();
+    field.focus({ preventScroll: true });
+  });
+  await waitForValidationSurface(page, (frame) => frame.equals(blank), 'date prompt dismissed');
+  await input.evaluate((field) => field.reportValidity());
+  await waitForValidationSurface(page, (frame) => frame.equals(shown), 'submitted date prompt matches native prompt');
+}
+
 for (const width of [1280, 360]) {
   test(`missing booking fields block requests and Enter sends one POST at ${width}px`, async (t) => {
     const { page, requests, endpoint, server } = await openBooking(t, width);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Accessibility.enable');
+    const blank = await page.screenshot(validationSurface);
     const form = page.locator('#booking-form');
     const submit = form.getByRole('button', { name: '예약 신청' });
     for (const [name, value] of Object.entries(booking)) {
@@ -341,9 +388,7 @@ for (const width of [1280, 360]) {
       // Read the event after dispatch so cancellation by an ancestor is reflected.
       assert.equal(await validation.evaluate(({ event }) => event?.defaultPrevented), false,
         `uncancelled invalid event for ${name}`);
-      const prompted = await input.evaluate((field) =>
-        field.matches(':focus') && field.validity.valueMissing && field.validationMessage.length > 0);
-      assert.ok(prompted, `browser prompts for ${name}`);
+      await assertValidationPrompt(input, name, cdp, blank);
       await input.fill(value);
     }
     const [response] = await Promise.all([
@@ -439,7 +484,7 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
   ]);
 });
 
-async function revealWord(range) {
+async function revealWord(range, alignment) {
   const value = range.toString();
   // A display:contents wrapper has no box. Its text still participates in the
   // enclosing box's layout, and the paint comparison checks the text itself.
@@ -464,11 +509,12 @@ async function revealWord(range) {
     const left = root ? 0 : bounds.left + box.clientLeft;
     const top = root ? 0 : bounds.top + box.clientTop;
     const rect = range.getBoundingClientRect();
-    const dx = Math.min(0, rect.left - left) + Math.max(0, rect.right - left - box.clientWidth);
-    const dy = Math.min(0, rect.top - top) + Math.max(0, rect.bottom - top - box.clientHeight);
+    const delta = (start, size, edge, available) => alignment === 'center'
+      ? start - edge + (size - available) / 2
+      : Math.min(0, start - edge) + Math.max(0, start + size - edge - available);
     box.scrollBy({
-      left: canScroll(style.overflowX) ? dx : 0,
-      top: canScroll(style.overflowY) ? dy : 0,
+      left: canScroll(style.overflowX) ? delta(rect.left, rect.width, left, box.clientWidth) : 0,
+      top: canScroll(style.overflowY) ? delta(rect.top, rect.height, top, box.clientHeight) : 0,
       behavior: 'instant',
     });
   }
@@ -512,21 +558,33 @@ async function everyGlyphPainted({ word, painted, hidden }) {
     context.drawImage(image, 0, 0);
     const rgba = context.getImageData(0, 0, image.width, image.height);
     image.close();
-    return new Uint32Array(rgba.data.buffer);
+    return rgba.data;
   }
   const [before, after] = await Promise.all([pixels(painted), pixels(hidden)]);
   const { x, y, width, height } = word.clip;
-  function coverage(left, top, right, bottom, hasInk) {
+  const linear = Array.from({ length: 256 }, (_, byte) => {
+    const s = byte / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  function luminance(data, i) {
+    return 0.2126 * linear[data[i]] + 0.7152 * linear[data[i + 1]] + 0.0722 * linear[data[i + 2]];
+  }
+  function coverage(left, top, right, bottom, inkAt) {
     let pixels = 0;
+    let ink = 0;
     let rows = 0;
     for (let row = top; row < bottom; row++) {
       const previous = pixels;
       for (let col = left; col < right; col++) {
-        if (hasInk(row, col)) pixels++;
+        const weight = inkAt(row, col);
+        if (weight > 16 / 255) {
+          pixels++;
+          ink += weight;
+        }
       }
       if (pixels > previous) rows++;
     }
-    return { pixels, rows };
+    return { pixels, rows, ink };
   }
   const reference = new OffscreenCanvas(1, 1);
   const ctx = reference.getContext('2d', { willReadFrequently: true });
@@ -546,22 +604,42 @@ async function everyGlyphPainted({ word, painted, hidden }) {
     ctx.fillText(rect.segment, bearing + 1, ascent + 1);
     const rgba = ctx.getImageData(0, 0, reference.width, reference.height).data;
     const full = coverage(0, 0, reference.width, reference.height,
-      (row, col) => rgba[4 * (row * reference.width + col) + 3] > 16);
+      (row, col) => rgba[4 * (row * reference.width + col) + 3] / 255);
 
     const left = Math.max(0, Math.ceil(rect.left - x));
     const right = Math.min(width, Math.floor(rect.right - x));
     const top = Math.max(0, Math.ceil(rect.top - y));
     const bottom = Math.min(height, Math.floor(rect.bottom - y));
     const visible = coverage(left, top, right, bottom, (row, col) => {
-      const i = row * width + col;
-      return before[i] !== after[i];
+      const i = 4 * (row * width + col);
+      const foreground = luminance(before, i);
+      const background = luminance(after, i);
+      const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+      // Count strong ink fully and antialiased edges fractionally against
+      // their own background pixel, including opacity and overlapping layers.
+      return Math.min(1, Math.log(ratio) / Math.log(3));
     });
     const scaleX = (rect.right - rect.left) / metrics.width;
     const scaleY = (rect.bottom - rect.top) / (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent);
     // Allow fractional placement and rasterizer differences, while requiring
     // most of the unclipped glyph's ink and vertical extent in the actual crop.
     return visible.pixels > 0 && visible.pixels + 1 >= 0.8 * full.pixels * scaleX * scaleY
+      && visible.ink + 1 >= 0.8 * full.ink * scaleX * scaleY
       && visible.rows + 1 >= 0.8 * full.rows * scaleY;
+  });
+}
+
+async function wordIsReadable(page, range, alignment) {
+  const word = await range.evaluate(revealWord, alignment);
+  if (!word) return false;
+  const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
+  const painted = await page.screenshot(options);
+  const hidden = await page.screenshot({
+    ...options,
+    style: '::highlight(fixture-word) { color: transparent; text-shadow: none; }',
+  });
+  return !painted.equals(hidden) && await page.evaluate(everyGlyphPainted, {
+    word, painted: painted.toString('base64'), hidden: hidden.toString('base64'),
   });
 }
 
@@ -585,21 +663,9 @@ async function paintedText(locator) {
   const unreadable = [];
   try {
     for (const [index, range] of await words.getProperties()) {
-      const word = await range.evaluate(revealWord);
+      // A fixed toolbar can cover the nearest edge of a scrollport.
+      const readable = await wordIsReadable(page, range, 'nearest') || await wordIsReadable(page, range, 'center');
       await range.dispose();
-      if (!word) {
-        unreadable.push(index);
-        continue;
-      }
-      const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
-      const painted = await page.screenshot(options);
-      const hidden = await page.screenshot({
-        ...options,
-        style: '::highlight(fixture-word) { color: transparent; text-shadow: none; }',
-      });
-      const readable = !painted.equals(hidden) && await page.evaluate(everyGlyphPainted, {
-        word, painted: painted.toString('base64'), hidden: hidden.toString('base64'),
-      });
       if (!readable) unreadable.push(index);
     }
     // Let Chromium serialize the measured text, including BR and block breaks.
