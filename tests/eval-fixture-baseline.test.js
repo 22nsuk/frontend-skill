@@ -301,8 +301,6 @@ async function openBooking(t, width) {
   await context.route('**/*', (route) => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
   await context.routeWebSocket('**/*', (socket) => socket.close());
-  await context.setOffline(false);
-  await page.goto(origin);
   const endpoint = origin + '/api/bookings';
   const requests = [];
   const unexpected = [];
@@ -315,6 +313,8 @@ async function openBooking(t, width) {
     }
   });
   t.after(() => assert.deepEqual(unexpected, [], 'unexpected request during booking'));
+  await context.setOffline(false);
+  await page.goto(origin);
   for (const [field, value] of Object.entries(booking)) {
     await page.locator(`#booking-form [name="${field}"]`).fill(value);
   }
@@ -716,6 +716,14 @@ async function paintedText(locator) {
 // Check Chromium's paginated output, including generated text and PDF link
 // annotations. PDF text runs and line breaks need not match the DOM's words.
 async function assertPrintedNotesAbsent(page, branch, sourceUrl) {
+  // A CSS filter can rasterize printed text, leaving no PDF text run to
+  // extract. Check matching DOM text under the active print stylesheet too.
+  const noteText = /10일간\s*휴관|분관별\s*월간\s*집계표/;
+  const candidates = page.getByText(noteText).filter({ visible: true });
+  for (const candidate of await candidates.all()) {
+    assert.doesNotMatch(await paintedText(candidate), noteText, `${branch}: closure or source visible in print`);
+  }
+
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = getDocument({ data: new Uint8Array(await page.pdf({ format: 'A4' })) });
   try {
@@ -734,7 +742,7 @@ async function assertPrintedNotesAbsent(page, branch, sourceUrl) {
     }
     const compact = text.normalize('NFC').replace(/\s+/g, '');
     assert.ok(compact.includes(branch), `${branch}: selected branch readable in PDF`);
-    assert.doesNotMatch(compact, /10일간휴관|분관별월간집계표/, `${branch}: printed closure or source text`);
+    assert.doesNotMatch(compact, noteText, `${branch}: printed closure or source text`);
   } finally {
     await task.destroy();
   }
@@ -778,6 +786,7 @@ test('library report hides its conditions and source when printed', async (t) =>
   const filter = page.getByRole('combobox', { name: '분관 선택' });
   const rowHeaders = page.locator('tbody th[scope="row"]');
   const visits = [];
+  const screenViewport = page.viewportSize();
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
   for (const branch of branches) {
     await filter.selectOption({ label: branch });
@@ -785,6 +794,8 @@ test('library report hides its conditions and source when printed', async (t) =>
     await assertScreenNotes(branch);
     const screenCounts = await visibleTexts(page.locator('tbody td'));
     await page.emulateMedia({ media: 'print' });
+    // Match the A4 PDF for width-dependent print styles (96 CSS px/in).
+    await page.setViewportSize({ width: 794, height: 1123 });
     for (const selector of ['.filter', '.notes']) {
       assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
     }
@@ -799,6 +810,7 @@ test('library report hides its conditions and source when printed', async (t) =>
     assert.deepEqual(screenCounts, counts, `${branch} visit counts on screen and in print`);
     assert.equal(counts.length, months.length, `${branch} printed month cells`);
     visits.push(...counts.map((text, i) => [branch, reportYear, months[i], text.replace(/,/g, '')]));
+    await page.setViewportSize(screenViewport);
     await page.emulateMedia({ media: 'screen' });
   }
   await filter.selectOption({ label: '전체 분관' });
