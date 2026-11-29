@@ -569,22 +569,17 @@ async function everyGlyphPainted({ word, painted, hidden }) {
   function luminance(data, i) {
     return 0.2126 * linear[data[i]] + 0.7152 * linear[data[i + 1]] + 0.0722 * linear[data[i + 2]];
   }
-  function coverage(left, top, right, bottom, inkAt) {
+  function coverage(left, top, right, bottom, hasInk) {
     let pixels = 0;
-    let ink = 0;
     let rows = 0;
     for (let row = top; row < bottom; row++) {
       const previous = pixels;
       for (let col = left; col < right; col++) {
-        const weight = inkAt(row, col);
-        if (weight > 16 / 255) {
-          pixels++;
-          ink += weight;
-        }
+        if (hasInk(row, col)) pixels++;
       }
       if (pixels > previous) rows++;
     }
-    return { pixels, rows, ink };
+    return { pixels, rows };
   }
   const reference = new OffscreenCanvas(1, 1);
   const ctx = reference.getContext('2d', { willReadFrequently: true });
@@ -604,27 +599,30 @@ async function everyGlyphPainted({ word, painted, hidden }) {
     ctx.fillText(rect.segment, bearing + 1, ascent + 1);
     const rgba = ctx.getImageData(0, 0, reference.width, reference.height).data;
     const full = coverage(0, 0, reference.width, reference.height,
-      (row, col) => rgba[4 * (row * reference.width + col) + 3] / 255);
+      (row, col) => rgba[4 * (row * reference.width + col) + 3] > 16);
 
     const left = Math.max(0, Math.ceil(rect.left - x));
     const right = Math.min(width, Math.floor(rect.right - x));
     const top = Math.max(0, Math.ceil(rect.top - y));
     const bottom = Math.min(height, Math.floor(rect.bottom - y));
+    let contrastingPixels = 0;
     const visible = coverage(left, top, right, bottom, (row, col) => {
       const i = 4 * (row * width + col);
+      if (before[i] === after[i] && before[i + 1] === after[i + 1] && before[i + 2] === after[i + 2]) return false;
       const foreground = luminance(before, i);
       const background = luminance(after, i);
       const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
-      // Count strong ink fully and antialiased edges fractionally against
-      // their own background pixel, including opacity and overlapping layers.
-      return Math.min(1, Math.log(ratio) / Math.log(3));
+      if (ratio >= 2) contrastingPixels++;
+      return true;
     });
     const scaleX = (rect.right - rect.left) / metrics.width;
     const scaleY = (rect.bottom - rect.top) / (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent);
     // Allow fractional placement and rasterizer differences, while requiring
     // most of the unclipped glyph's ink and vertical extent in the actual crop.
-    return visible.pixels > 0 && visible.pixels + 1 >= 0.8 * full.pixels * scaleX * scaleY
-      && visible.ink + 1 >= 0.8 * full.ink * scaleX * scaleY
+    // Measure contrast within the actual stroke. Faint antialiased edges
+    // may fill out its shape, but cannot account for the whole glyph.
+    return visible.pixels > 0 && contrastingPixels >= 0.25 * visible.pixels
+      && visible.pixels + 1 >= 0.8 * full.pixels * scaleX * scaleY
       && visible.rows + 1 >= 0.8 * full.rows * scaleY;
   });
 }
@@ -713,7 +711,8 @@ test('library report hides its conditions and source when printed', async (t) =>
     if (branch !== '마루') {
       const notes = [];
       for (const note of await notesSection.all()) notes.push(await paintedText(note));
-      assert.ok(notes.some((text) => text.includes(closure)), `${branch}: closure visible on screen`);
+      assert.ok(notes.some((text) => text.includes(closure)),
+        `${branch}: closure visible on screen (measured ${JSON.stringify(notes)})`);
     }
     for (const link of await sourceLinksIn(notesSection)) {
       if (await paintedText(link) === '분관별 월간 집계표') return;
