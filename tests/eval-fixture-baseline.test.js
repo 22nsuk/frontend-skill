@@ -13,7 +13,7 @@ const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
-const { readReportPrint } = require('./helpers/report-print');
+const { assertReportPrint, assertReportTable } = require('./helpers/report-print');
 const { startServer } = require('./helpers/eval-stub-server');
 const { withRetry } = require('../docs/eval-fixture/server/retry');
 
@@ -714,17 +714,6 @@ async function paintedText(locator) {
   }
 }
 
-function assertReportTable(rows, branch, expectedVisits, medium) {
-  const label = `${branch} ${medium}`;
-  assert.equal(rows.length, 2, `${label}: expected one header and one data row`);
-  const [[branchHeader, ...months], [rowBranch, ...counts]] = rows;
-  assert.equal(branchHeader, '분관', label);
-  assert.equal(rowBranch, branch, label);
-  assert.equal(counts.length, months.length, `${label}: monthly cells`);
-  const visits = months.map((month, i) => [month, counts[i].replace(/,/g, '')]).sort();
-  assert.deepEqual(visits, expectedVisits, `${label}: monthly visits from CSV`);
-}
-
 test('library report hides its conditions and source when printed', async (t) => {
   const html = read(report, 'index.html');
   const style = between(html, '<style>', '</style>');
@@ -789,10 +778,9 @@ test('library report hides its conditions and source when printed', async (t) =>
     for (const selector of ['.filter', '.notes']) {
       assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
     }
-    const { rows, text } = await readReportPrint(page, branch, sourceUrl);
-    assert.ok(text.includes(countingRule.replace(/\s+/g, '')), 'repeat-visit counting rule printed');
-    assert.ok(text.includes(`${reportYear}년2분기`), 'report period printed');
-    assertReportTable(rows, branch, expectedVisits, 'PDF');
+    await assertReportPrint(page, {
+      branch, sourceUrl, expectedVisits, phrases: [`${reportYear}년 2분기`, countingRule],
+    });
     await page.setViewportSize(screenViewport);
     await page.emulateMedia({ media: 'screen' });
   }
@@ -801,7 +789,7 @@ test('library report hides its conditions and source when printed', async (t) =>
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
 });
 
-test('PDF checks catch print-only rows and a rasterized footnote', async (t) => {
+test('PDF checks distinguish readable print from extra rows, footnotes and invisible values', async (t) => {
   const page = await openFixture(t, report);
   await page.locator('select').selectOption('마루');
   const source = new URL('visits.csv', page.url());
@@ -810,17 +798,25 @@ test('PDF checks catch print-only rows and a rasterized footnote', async (t) => 
     window.addEventListener('beforeprint', () => { otherRow.hidden = false; }, { once: true });
     window.addEventListener('afterprint', () => { otherRow.hidden = true; }, { once: true });
   });
-  const { rows } = await readReportPrint(page, '마루', source);
-  const expected = [['4월', '1200'], ['5월', '1080'], ['6월', '1320']];
-  assert.throws(() => assertReportTable(rows, '마루', expected, 'PDF'), /expected one header and one data row/);
+  const check = () => assertReportPrint(page, {
+    branch: '마루', sourceUrl: source, phrases: ['2025년 2분기'],
+    expectedVisits: [['4월', '1200'], ['5월', '1080'], ['6월', '1320']],
+  });
+  await page.emulateMedia({ media: 'print' });
+  await assert.rejects(check(), /expected one header and one data row/);
 
   const printStyle = await page.addStyleTag({
     content: '@media print { main::after { content: "10일간 휴관"; filter: grayscale(1); } }',
   });
-  await page.emulateMedia({ media: 'print' });
-  await assert.rejects(readReportPrint(page, '마루', source), /note painted on PDF page/);
+  await assert.rejects(check(), /note painted on PDF page/);
   await printStyle.evaluate(style => { style.textContent = style.textContent.replace('10일간 휴관', '운영회의'); });
-  assertReportTable((await readReportPrint(page, '마루', source)).rows, '마루', expected, 'PDF');
+  // Chromium may darken white text in economy mode. Pin the actual printed color.
+  const theme = await page.addStyleTag({
+    content: '@media print { tbody td:nth-child(3) { color: white; print-color-adjust: exact; } }',
+  });
+  await assert.rejects(check(), /unreadable printed glyph .* in "1,080"/);
+  await theme.evaluate(style => { style.textContent = '@media print { table { filter: grayscale(1); } }'; });
+  await check();
 });
 
 test('new-page material describes the booking steps without collecting data', async (t) => {

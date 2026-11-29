@@ -4,156 +4,190 @@ const assert = require('node:assert/strict');
 
 const note = /10일간\s*휴관|분관별\s*월간\s*집계표/;
 
-// Chromium tags table rows and cells. Join text runs by their marked-content
-// ID so wrapping and nearby prose do not change which value belongs to a cell.
-function tableRows(tree, items) {
-  const runs = new Map();
-  const stack = [];
-  for (const item of items) {
-    if (item.type === 'endMarkedContent') stack.pop();
-    else if (item.type) stack.push(item.id ?? stack.at(-1));
-    else {
-      const id = stack.at(-1);
-      runs.set(id, (runs.get(id) ?? '') + item.str);
-    }
-  }
-  function cellText(node) {
-    if (node.type === 'content') return runs.get(node.id) ?? '';
-    return (node.children ?? []).map(cellText).join('');
-  }
-  function rows(node) {
-    if (node.role === 'TR') {
-      const cells = node.children.filter(child => child.role === 'TH' || child.role === 'TD');
-      return [cells.map(cell => cellText(cell).replace(/\s+/g, ''))];
-    }
-    return (node.children ?? []).flatMap(rows);
-  }
-  return tree ? rows(tree) : [];
-}
-
-// Run after the report's own beforeprint handlers. The control keeps layout
-// and unrelated illustrations, hiding just the candidate note text.
-function maskPrintNotes(pattern) {
+// Observe the report after its own beforeprint handlers. Controls hide text
+// in place and restore the original nodes after printing.
+function preparePrint({ phrases, mask, notePattern }) {
+  const observed = {};
   window.addEventListener('beforeprint', () => {
-    const match = new RegExp(pattern, 'g');
-    const undo = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const nodes = [];
+    const letters = [];
     let text = '';
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.parentElement.closest('script, style')) continue;
-      nodes.push({ node, start: text.length });
-      text += node.data;
-    }
-    const matches = [...text.matchAll(match)];
-    for (const { node, start } of nodes) {
-      const pieces = [];
-      let cursor = 0;
-      for (const found of matches) {
-        const left = Math.max(0, found.index - start);
-        const right = Math.min(node.length, found.index + found[0].length - start);
-        if (left >= right) continue;
-        const span = document.createElement('span');
-        span.style.cssText = 'display:contents!important;visibility:hidden!important';
-        span.textContent = node.data.slice(left, right);
-        pieces.push(document.createTextNode(node.data.slice(cursor, left)), span);
-        cursor = right;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (!range.getClientRects().length || getComputedStyle(node.parentElement).visibility !== 'visible') continue;
+      for (const match of node.data.matchAll(/\S/gu)) {
+        letters.push({ node, start: match.index, value: match[0], offset: text.length });
+        text += match[0];
       }
-      if (!pieces.length) continue;
-      pieces.push(document.createTextNode(node.data.slice(cursor)));
-      node.replaceWith(...pieces);
+    }
+    const inText = (start, end) => letters.filter(letter => letter.offset >= start && letter.offset < end);
+    const required = [];
+    const add = (glyphs, label) => {
+      for (const glyph of glyphs) required.push({ glyph, label });
+    };
+    const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    observed.rows = [...document.querySelectorAll('table tr')].filter(visible)
+      .map(row => [...row.cells].filter(visible).map(cell => {
+        const value = cell.innerText.trim();
+        add(letters.filter(letter => cell.contains(letter.node)), value);
+        return value;
+      }));
+    observed.phrases = phrases.map(phrase => {
+      const compact = phrase.replace(/\s+/g, '');
+      const start = text.indexOf(compact);
+      if (start < 0) return false;
+      add(inText(start, start + compact.length), phrase);
+      return true;
+    });
+    observed.glyphs = required.map(({ glyph, label }) => `"${glyph.value}" in "${label}"`);
+    if (mask === undefined) return;
+
+    const undo = [];
+    const notes = new RegExp(notePattern, 'g');
+    const hidden = mask === 'notes'
+      ? [...text.matchAll(notes)].flatMap(match => inText(match.index, match.index + match[0].length))
+      : [required[mask]?.glyph].filter(Boolean);
+    // Split from the end so earlier offsets in the same text node stay valid.
+    for (const { node, start, value } of hidden.reverse()) {
+      const tail = node.splitText(start + value.length);
+      const selected = node.splitText(start);
+      const span = document.createElement('span');
+      span.style.cssText = 'display:contents!important;visibility:hidden!important';
+      selected.replaceWith(span);
+      span.append(selected);
       undo.push(() => {
-        pieces[0].replaceWith(node);
-        for (const piece of pieces.slice(1)) piece.remove();
+        node.appendData(selected.data + tail.data);
+        span.remove();
+        tail.remove();
       });
     }
-
-    const style = document.createElement('style');
-    for (const pseudo of ['before', 'after']) {
-      const attr = `data-fixture-mask-${pseudo}`;
-      for (const host of document.querySelectorAll('body, body *')) {
-        if (!getComputedStyle(host, '::' + pseudo).content.match(match)) continue;
-        host.setAttribute(attr, '');
-        undo.push(() => host.removeAttribute(attr));
+    if (mask === 'notes') {
+      const style = document.createElement('style');
+      for (const pseudo of ['before', 'after']) {
+        const attr = `data-fixture-mask-${pseudo}`;
+        for (const host of document.querySelectorAll('body, body *')) {
+          if (!getComputedStyle(host, '::' + pseudo).content.match(notes)) continue;
+          host.setAttribute(attr, '');
+          undo.push(() => host.removeAttribute(attr));
+        }
+        style.textContent += `[${attr}]::${pseudo} {
+          -webkit-text-fill-color: transparent !important;
+          -webkit-text-stroke-width: 0 !important;
+          text-shadow: none !important;
+        }`;
       }
-      style.textContent += `[${attr}]::${pseudo} {
-        -webkit-text-fill-color: transparent !important;
-        -webkit-text-stroke-width: 0 !important;
-        text-shadow: none !important;
-      }`;
+      document.head.append(style);
+      undo.push(() => style.remove());
     }
-    document.head.append(style);
     window.addEventListener('afterprint', () => {
-      style.remove();
       for (const restore of undo.reverse()) restore();
     }, { once: true });
   }, { once: true });
+  return observed;
 }
 
-async function pagePixels(pdf, number) {
-  const page = await pdf.getPage(number);
-  const viewport = page.getViewport({ scale: 1 });
-  const target = pdf.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+async function pagePixels(page, canvasFactory) {
+  const viewport = page.getViewport({ scale: 96 / 72 });
+  const target = canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
   try {
     await page.render({ canvas: target.canvas, viewport }).promise;
     const { width, height } = target.canvas;
     return Buffer.from(target.context.getImageData(0, 0, width, height).data.buffer);
   } finally {
-    pdf.canvasFactory.destroy(target);
+    canvasFactory.destroy(target);
   }
 }
 
-async function readReportPrint(page, branch, sourceUrl) {
-  const { getDocument, OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  async function print() {
-    const bytes = await page.pdf({ format: 'A4', tagged: true });
-    return getDocument({ data: new Uint8Array(bytes) });
-  }
-  const task = await print();
-  try {
-    const pdf = await task.promise;
-    let text = '';
-    const rows = [];
-    const rasterPages = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const sheet = await pdf.getPage(i);
-      const { items } = await sheet.getTextContent({ includeMarkedContent: true });
-      text += items.map(item => item.str ?? '').join('');
-      rows.push(...tableRows(await sheet.getStructTree(), items));
-      for (const link of await sheet.getAnnotations()) {
-        if (link.subtype !== 'Link' || !link.unsafeUrl) continue;
-        const target = new URL(link.unsafeUrl, page.url());
-        assert.ok(target.origin !== sourceUrl.origin || target.pathname !== sourceUrl.pathname,
-          `${branch}: printed link to visits.csv`);
-      }
-      const ops = await sheet.getOperatorList();
-      if (ops.fnArray.some(op => op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject)) {
-        rasterPages.push(i);
-      }
-    }
-    const compact = text.normalize('NFC').replace(/\s+/g, '');
-    assert.doesNotMatch(compact, note, `${branch}: printed closure or source text`);
+// Compare the ink left by each required glyph with the same print without
+// it. Vector text and rasterized text use exactly the same contrast check.
+const linear = Array.from({ length: 256 }, (_, byte) => {
+  const s = byte / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+});
+function luminance(pixels, i) {
+  return 0.2126 * linear[pixels[i]] + 0.7152 * linear[pixels[i + 1]] + 0.0722 * linear[pixels[i + 2]];
+}
 
-    // Filters can flatten text into an image. Compare those pages with a
-    // second print of the same report so decorative images are still allowed.
-    if (rasterPages.length) {
-      await page.evaluate(maskPrintNotes, note.source);
-      const controlTask = await print();
-      try {
-        const control = await controlTask.promise;
-        assert.equal(control.numPages, pdf.numPages, `${branch}: print page count changed when masking notes`);
-        for (const number of rasterPages) {
-          const original = await pagePixels(pdf, number);
-          assert.ok(original.equals(await pagePixels(control, number)), `${branch}: note painted on PDF page ${number}`);
+function hasContrastingInk(original, masked) {
+  for (let i = 0; i < original.length; i += 4) {
+    if (original[i] === masked[i] && original[i + 1] === masked[i + 1] && original[i + 2] === masked[i + 2]) continue;
+    const fg = luminance(original, i) + 0.05;
+    const bg = luminance(masked, i) + 0.05;
+    if (Math.max(fg, bg) >= 2 * Math.min(fg, bg)) return true;
+  }
+  return false;
+}
+
+function assertReportTable(rows, branch, expectedVisits, medium) {
+  const label = `${branch} ${medium}`;
+  assert.equal(rows.length, 2, `${label}: expected one header and one data row`);
+  const [[branchHeader, ...months], [rowBranch, ...counts]] = rows;
+  assert.equal(branchHeader, '분관', label);
+  assert.equal(rowBranch, branch, label);
+  assert.equal(counts.length, months.length, `${label}: monthly cells`);
+  const visits = months.map((month, i) => [month, counts[i].replace(/,/g, '')]).sort();
+  assert.deepEqual(visits, expectedVisits, `${label}: monthly visits from CSV`);
+}
+
+async function assertReportPrint(page, { branch, sourceUrl, expectedVisits, phrases }) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  async function print(inspect) {
+    const bytes = await page.pdf({ format: 'A4' });
+    const task = getDocument({ data: new Uint8Array(bytes) });
+    try {
+      const pdf = await task.promise;
+      const pages = [];
+      let text = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const sheet = await pdf.getPage(i);
+        if (inspect) {
+          const { items } = await sheet.getTextContent();
+          text += items.map(item => item.str).join('');
+          for (const link of await sheet.getAnnotations()) {
+            if (link.subtype !== 'Link' || !link.unsafeUrl) continue;
+            const target = new URL(link.unsafeUrl, page.url());
+            assert.ok(target.origin !== sourceUrl.origin || target.pathname !== sourceUrl.pathname,
+              `${branch}: printed link to visits.csv`);
+          }
         }
-      } finally {
-        await controlTask.destroy();
+        pages.push(await pagePixels(sheet, pdf.canvasFactory));
       }
+      if (inspect) {
+        assert.doesNotMatch(text.normalize('NFC').replace(/\s+/g, ''), note, `${branch}: printed closure or source text`);
+      }
+      return pages;
+    } finally {
+      await task.destroy();
     }
-    return { rows, text: compact };
-  } finally {
-    await task.destroy();
+  }
+
+  async function capture(mask) {
+    const handle = await page.evaluateHandle(preparePrint, { phrases, mask, notePattern: note.source });
+    try {
+      const pages = await print(mask === undefined);
+      return { pages, state: await handle.jsonValue() };
+    } finally {
+      await handle.dispose();
+    }
+  }
+
+  const { pages: original, state } = await capture();
+  assertReportTable(state.rows, branch, expectedVisits, 'PDF');
+  phrases.forEach((phrase, i) => assert.ok(state.phrases[i], `${branch}: missing printed text "${phrase}"`));
+
+  const { pages: withoutNotes } = await capture('notes');
+  assert.equal(withoutNotes.length, original.length, `${branch}: page count changed when masking notes`);
+  original.forEach((pixels, i) => assert.ok(pixels.equals(withoutNotes[i]), `${branch}: note painted on PDF page ${i + 1}`));
+
+  for (const [i, glyph] of state.glyphs.entries()) {
+    const control = await capture(i);
+    assert.deepEqual(control.state, state, `${branch}: print content changed between captures`);
+    assert.equal(control.pages.length, original.length, `${branch}: print page count changed`);
+    assert.ok(original.some((pixels, j) => !pixels.equals(control.pages[j]) && hasContrastingInk(pixels, control.pages[j])),
+      `${branch}: unreadable printed glyph ${glyph}`);
   }
 }
 
-module.exports = { readReportPrint };
+module.exports = { assertReportPrint, assertReportTable };
