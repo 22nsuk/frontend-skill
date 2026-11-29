@@ -328,8 +328,16 @@ for (const width of [1280, 360]) {
     for (const [name, value] of Object.entries(booking)) {
       const input = form.locator(`[name="${name}"]`);
       await input.fill('');
+      const validation = await input.evaluateHandle((field) => {
+        const observed = {};
+        field.addEventListener('invalid', (event) => { observed.event = event; });
+        return observed;
+      });
       await submit.click();
       assert.equal(await calls.evaluate((requests) => requests.length), 0, `request with missing ${name}`);
+      // Read the event after dispatch so cancellation by an ancestor is reflected.
+      assert.equal(await validation.evaluate(({ event }) => event?.defaultPrevented), false,
+        `uncancelled invalid event for ${name}`);
       const prompted = await input.evaluate((field) =>
         field.matches(':focus') && field.validity.valueMissing && field.validationMessage.length > 0);
       assert.ok(prompted, `browser prompts for ${name}`);
@@ -413,33 +421,91 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
   ]);
 });
 
-// IntersectionObserver accounts for ancestor clipping. Use the document element
-// as the root so that text further down a scrollable page can still be read.
-async function readableText(element) {
-  let text = '';
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const parent = node.parentElement;
-    if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-    const clip = await new Promise((resolve) => {
-      const observer = new IntersectionObserver(([entry]) => {
-        observer.disconnect();
-        resolve(entry.intersectionRect);
-      }, { root: document.documentElement });
-      observer.observe(parent);
+async function revealWord(range) {
+  const value = range.toString();
+  if (!value.trim()) return null;
+  const parent = range.startContainer.parentElement;
+  if (!parent.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+
+  // scrollIntoView also scrolls overflow:hidden. Move only the axes
+  // a reader can scroll, from the innermost panel to the document.
+  for (let box = parent; box; box = box.parentElement) {
+    const root = box === document.scrollingElement;
+    const style = getComputedStyle(box);
+    const canScroll = (overflow) => /^(auto|scroll|overlay)$/.test(overflow) || (root && overflow === 'visible');
+    const bounds = box.getBoundingClientRect();
+    const left = root ? 0 : bounds.left + box.clientLeft;
+    const top = root ? 0 : bounds.top + box.clientTop;
+    const rect = range.getBoundingClientRect();
+    const dx = Math.min(0, rect.left - left) + Math.max(0, rect.right - left - box.clientWidth);
+    const dy = Math.min(0, rect.top - top) + Math.max(0, rect.bottom - top - box.clientHeight);
+    box.scrollBy({
+      left: canScroll(style.overflowX) ? dx : 0,
+      top: canScroll(style.overflowY) ? dy : 0,
+      behavior: 'instant',
     });
-    // Measure the glyph positions: a paragraph box can intersect the clip
-    // while the line containing the required words is completely hidden.
-    const range = document.createRange();
-    for (let i = 0; i < node.length; i++) {
-      range.setStart(node, i);
-      range.setEnd(node, i + 1);
-      const rect = range.getBoundingClientRect();
-      const x = rect.x + rect.width / 2;
-      const y = rect.y + rect.height / 2;
-      text += rect.width && x >= clip.left && x < clip.right && y >= clip.top && y < clip.bottom
-        ? node.data[i] : ' ';
+  }
+  const clip = await new Promise((resolve) => {
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect();
+      resolve(entry.intersectionRect);
+    });
+    observer.observe(parent);
+  });
+  // A partly clipped word can still paint pixels from its visible glyphs.
+  const glyph = range.cloneRange();
+  for (let offset = range.startOffset; offset < range.endOffset; offset++) {
+    glyph.setStart(range.startContainer, offset);
+    glyph.setEnd(range.startContainer, offset + 1);
+    const rect = glyph.getBoundingClientRect();
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2;
+    if (!rect.width || x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom) return null;
+  }
+  CSS.highlights.set('fixture-word', new Highlight(range));
+  const rect = range.getBoundingClientRect();
+  const x = Math.max(0, Math.floor(rect.left));
+  const y = Math.max(0, Math.floor(rect.top));
+  return { value, clip: { x, y, width: Math.ceil(rect.right) - x, height: Math.ceil(rect.bottom) - y } };
+}
+
+// Measure each word separately so an adjacent visible word, underline or
+// paragraph background cannot stand in for the required text.
+async function paintedText(locator) {
+  const page = locator.page();
+  const words = await locator.evaluateHandle((element) => {
+    const parts = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const match of node.data.matchAll(/\s+|\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        parts.push(range);
+      }
     }
+    return parts;
+  });
+  let text = '';
+  try {
+    for (const range of (await words.getProperties()).values()) {
+      const word = await range.evaluate(revealWord);
+      await range.dispose();
+      if (!word) {
+        text += ' ';
+        continue;
+      }
+      const options = { clip: word.clip, animations: 'disabled' };
+      const painted = await page.screenshot(options);
+      const hidden = await page.screenshot({
+        ...options,
+        style: '::highlight(fixture-word) { color: transparent; text-shadow: none; }',
+      });
+      text += painted.equals(hidden) ? ' ' : word.value;
+    }
+  } finally {
+    await page.evaluate(() => CSS.highlights.delete('fixture-word'));
+    await words.dispose();
   }
   return text.replace(/\s+/g, ' ').trim();
 }
@@ -465,12 +531,14 @@ test('library report hides its conditions and source when printed', async (t) =>
   }
   async function assertScreenNotes(branch) {
     if (branch !== '마루') {
-      const notes = await Promise.all((await closureNote.all()).map((note) => note.evaluate(readableText)));
+      const notes = [];
+      for (const note of await closureNote.all()) notes.push(await paintedText(note));
       assert.ok(notes.some((text) => text.includes(closure)), `${branch}: closure visible on screen`);
     }
-    const links = await sourceLinksIn(page.locator('.notes'));
-    const labels = await Promise.all(links.map((link) => link.evaluate(readableText)));
-    assert.ok(labels.includes('분관별 월간 집계표'), `${branch}: source link visible on screen`);
+    for (const link of await sourceLinksIn(page.locator('.notes'))) {
+      if (await paintedText(link) === '분관별 월간 집계표') return;
+    }
+    assert.fail(`${branch}: source link visible on screen`);
   }
   await assertScreenNotes('전체 분관');
   const countingRule = page.getByText('한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.');
