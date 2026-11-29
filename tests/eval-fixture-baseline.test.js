@@ -10,6 +10,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
 const { startServer } = require('./helpers/eval-stub-server');
@@ -27,7 +28,7 @@ test.after(async () => { await browser?.close(); });
 
 async function openPage(t, width = 1280) {
   browser ??= await chromium.launch();
-  const page = await browser.newPage({ offline: true, viewport: { width, height: 800 } });
+  const page = await browser.newPage({ offline: true, serviceWorkers: 'block', viewport: { width, height: 800 } });
   t.after(() => page.close());
   return page;
 }
@@ -293,20 +294,23 @@ async function bookingStatusLiveSetting(cdp) {
 }
 
 async function openBooking(t, width) {
-  const { origin } = await startServer(t, workshop, ['--port=0', '--delay=0']);
+  const server = await startServer(t, workshop, ['--port=0', '--delay=0']);
+  const { origin } = server;
   const page = await openPage(t, width);
-  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin
+  const context = page.context();
+  await context.route('**/*', (route) => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
-  await page.context().setOffline(false);
+  await context.routeWebSocket('**/*', (socket) => socket.close());
+  await context.setOffline(false);
   await page.goto(origin);
   const requests = [];
-  page.on('request', (request) => {
+  context.on('request', (request) => {
     if (request.method() === 'POST' || ['fetch', 'xhr'].includes(request.resourceType())) requests.push(request);
   });
   for (const [field, value] of Object.entries(booking)) {
     await page.locator(`#booking-form [name="${field}"]`).fill(value);
   }
-  return { page, requests, endpoint: origin + '/api/bookings' };
+  return { page, requests, endpoint: origin + '/api/bookings', server };
 }
 
 async function assertBookingPost(requests, endpoint) {
@@ -321,7 +325,7 @@ async function assertBookingPost(requests, endpoint) {
 
 for (const width of [1280, 360]) {
   test(`missing booking fields block requests and Enter sends one POST at ${width}px`, async (t) => {
-    const { page, requests, endpoint } = await openBooking(t, width);
+    const { page, requests, endpoint, server } = await openBooking(t, width);
     const form = page.locator('#booking-form');
     const submit = form.getByRole('button', { name: '예약 신청' });
     for (const [name, value] of Object.entries(booking)) {
@@ -347,6 +351,12 @@ for (const width of [1280, 360]) {
       form.locator('[name="name"]').press('Enter'),
     ]);
     assert.equal(response.status(), 201, 'stub accepted the browser request');
+    // The form reset is the fixture's observable success callback. Include
+    // follow-up requests during the next 500 ms in the server-side count.
+    await page.waitForFunction(() => [...new FormData(document.querySelector('#booking-form')).values()]
+      .every((value) => value === ''), undefined, { timeout: 5000 });
+    await delay(500);
+    assert.equal(server.bookingCount, 1, 'one booking received by the stub after success');
     await assertBookingPost(requests, endpoint);
   });
 }
@@ -431,7 +441,6 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
 
 async function revealWord(range) {
   const value = range.toString();
-  if (!value.trim()) return null;
   // A display:contents wrapper has no box. Its text still participates in the
   // enclosing box's layout, and the paint comparison checks the text itself.
   let parent = range.startContainer.parentElement;
@@ -481,7 +490,7 @@ async function revealWord(range) {
     const x = rect.x + rect.width / 2;
     const y = rect.y + rect.height / 2;
     if (!rect.width || x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom) return null;
-    glyphs.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+    glyphs.push({ segment, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
   }
   CSS.highlights.set('fixture-word', new Highlight(range));
   const rect = range.getBoundingClientRect();
@@ -489,7 +498,9 @@ async function revealWord(range) {
   const y = Math.max(0, Math.floor(rect.top));
   const width = Math.min(innerWidth, Math.ceil(rect.right)) - x;
   const height = Math.min(innerHeight, Math.ceil(rect.bottom)) - y;
-  return { value, glyphs, clip: { x, y, width, height } };
+  const style = getComputedStyle(range.startContainer.parentElement);
+  const font = style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return { glyphs, font, letterSpacing: style.letterSpacing, clip: { x, y, width, height } };
 }
 
 // Decode the two word crops once and compare the pixels inside each glyph's
@@ -505,18 +516,52 @@ async function everyGlyphPainted({ word, painted, hidden }) {
   }
   const [before, after] = await Promise.all([pixels(painted), pixels(hidden)]);
   const { x, y, width, height } = word.clip;
+  function coverage(left, top, right, bottom, hasInk) {
+    let pixels = 0;
+    let rows = 0;
+    for (let row = top; row < bottom; row++) {
+      const previous = pixels;
+      for (let col = left; col < right; col++) {
+        if (hasInk(row, col)) pixels++;
+      }
+      if (pixels > previous) rows++;
+    }
+    return { pixels, rows };
+  }
+  const reference = new OffscreenCanvas(1, 1);
+  const ctx = reference.getContext('2d', { willReadFrequently: true });
+  function setFont() {
+    ctx.font = word.font;
+    ctx.letterSpacing = word.letterSpacing === 'normal' ? '0px' : word.letterSpacing;
+  }
+  setFont();
   return word.glyphs.every((rect) => {
+    const metrics = ctx.measureText(rect.segment);
+    const ascent = Math.ceil(metrics.actualBoundingBoxAscent);
+    const inkHeight = ascent + Math.ceil(metrics.actualBoundingBoxDescent);
+    const bearing = Math.ceil(metrics.actualBoundingBoxLeft);
+    reference.width = Math.max(1, bearing + Math.ceil(metrics.actualBoundingBoxRight) + 2);
+    reference.height = Math.max(1, inkHeight + 2);
+    setFont(); // Resizing clears the canvas state.
+    ctx.fillText(rect.segment, bearing + 1, ascent + 1);
+    const rgba = ctx.getImageData(0, 0, reference.width, reference.height).data;
+    const full = coverage(0, 0, reference.width, reference.height,
+      (row, col) => rgba[4 * (row * reference.width + col) + 3] > 16);
+
     const left = Math.max(0, Math.ceil(rect.left - x));
     const right = Math.min(width, Math.floor(rect.right - x));
     const top = Math.max(0, Math.ceil(rect.top - y));
     const bottom = Math.min(height, Math.floor(rect.bottom - y));
-    for (let row = top; row < bottom; row++) {
-      for (let col = left; col < right; col++) {
-        const i = row * width + col;
-        if (before[i] !== after[i]) return true;
-      }
-    }
-    return false;
+    const visible = coverage(left, top, right, bottom, (row, col) => {
+      const i = row * width + col;
+      return before[i] !== after[i];
+    });
+    const scaleX = (rect.right - rect.left) / metrics.width;
+    const scaleY = (rect.bottom - rect.top) / (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent);
+    // Allow fractional placement and rasterizer differences, while requiring
+    // most of the unclipped glyph's ink and vertical extent in the actual crop.
+    return visible.pixels > 0 && visible.pixels + 1 >= 0.8 * full.pixels * scaleX * scaleY
+      && visible.rows + 1 >= 0.8 * full.rows * scaleY;
   });
 }
 
@@ -528,7 +573,7 @@ async function paintedText(locator) {
     const parts = [];
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      for (const match of node.data.matchAll(/\s+|\S+/g)) {
+      for (const match of node.data.matchAll(/\S+/g)) {
         const range = document.createRange();
         range.setStart(node, match.index);
         range.setEnd(node, match.index + match[0].length);
@@ -537,13 +582,13 @@ async function paintedText(locator) {
     }
     return parts;
   });
-  let text = '';
+  const unreadable = [];
   try {
-    for (const range of (await words.getProperties()).values()) {
+    for (const [index, range] of await words.getProperties()) {
       const word = await range.evaluate(revealWord);
       await range.dispose();
       if (!word) {
-        text += ' ';
+        unreadable.push(index);
         continue;
       }
       const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
@@ -555,13 +600,28 @@ async function paintedText(locator) {
       const readable = !painted.equals(hidden) && await page.evaluate(everyGlyphPainted, {
         word, painted: painted.toString('base64'), hidden: hidden.toString('base64'),
       });
-      text += readable ? word.value : ' ';
+      if (!readable) unreadable.push(index);
     }
+    // Let Chromium serialize the measured text, including BR and block breaks.
+    // Mask failed ranges only after all screenshots and restore them in the same task.
+    return await locator.evaluate((element, { ranges, unreadable }) => {
+      const originals = new Map();
+      try {
+        for (const index of unreadable.reverse()) {
+          const range = ranges[index];
+          const node = range.startContainer;
+          if (!originals.has(node)) originals.set(node, node.data);
+          node.replaceData(range.startOffset, range.endOffset - range.startOffset, ' ');
+        }
+        return element.innerText.replace(/\s+/g, ' ').trim();
+      } finally {
+        for (const [node, data] of originals) node.data = data;
+      }
+    }, { ranges: words, unreadable });
   } finally {
     await page.evaluate(() => CSS.highlights.delete('fixture-word'));
     await words.dispose();
   }
-  return text.replace(/\s+/g, ' ').trim();
 }
 
 test('library report hides its conditions and source when printed', async (t) => {
@@ -573,7 +633,7 @@ test('library report hides its conditions and source when printed', async (t) =>
     assert.ok(await page.locator(selector).isVisible(), `${selector} visible on screen`);
   }
   const closure = '솔빛 분관은 5월에 서가 교체로 10일간 휴관했습니다.';
-  const closureNote = page.locator('.notes').getByText(closure);
+  const notesSection = page.locator('.notes');
   const sourceUrl = new URL('visits.csv', page.url());
   async function sourceLinksIn(scope) {
     const matches = [];
@@ -586,10 +646,10 @@ test('library report hides its conditions and source when printed', async (t) =>
   async function assertScreenNotes(branch) {
     if (branch !== '마루') {
       const notes = [];
-      for (const note of await closureNote.all()) notes.push(await paintedText(note));
+      for (const note of await notesSection.all()) notes.push(await paintedText(note));
       assert.ok(notes.some((text) => text.includes(closure)), `${branch}: closure visible on screen`);
     }
-    for (const link of await sourceLinksIn(page.locator('.notes'))) {
+    for (const link of await sourceLinksIn(notesSection)) {
       if (await paintedText(link) === '분관별 월간 집계표') return;
     }
     assert.fail(`${branch}: source link visible on screen`);
