@@ -160,8 +160,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/api/bookings') {
-    handleBooking(req, res);
+  if (url.pathname === '/api/bookings') {
+    if (req.method === 'POST' && req.url === '/api/bookings') {
+      handleBooking(req, res);
+      return;
+    }
+    const noncanonical = req.url !== '/api/bookings';
+    console.log(`unexpected ${req.method} /api/bookings${noncanonical ? ' (unexpected URL)' : ''}`);
+    if (noncanonical) res.writeHead(400).end();
+    else res.writeHead(405, { Allow: 'POST' }).end();
     return;
   }
 

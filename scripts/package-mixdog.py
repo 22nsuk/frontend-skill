@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import ntpath
 import os
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from subprocess import PIPE, CalledProcessError, Popen, check_output, run
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo
@@ -80,13 +81,23 @@ def check_staged_zip(batch: Popen, tree: str, rebuilt: Path) -> bytes:
     return staged
 
 
+def extract_verified(staged_zip: bytes, destination: Path) -> None:
+    with ZipFile(BytesIO(staged_zip)) as archive:
+        archive.extractall(destination)
+        installed = {path.relative_to(destination).as_posix() for path in destination.rglob("*") if path.is_file()}
+        if installed != set(archive.namelist()):
+            raise SystemExit("Extracted skill paths differ from the staged ZIP.")
+        for name in installed:
+            if (destination / name).read_bytes() != archive.read(name):
+                raise SystemExit(f"Extracted contents differ from the staged ZIP: {name!r}")
+
+
 def validate_release(staged_zip: bytes) -> None:
     # The upstream ES modules resolve the same locked yaml from our node_modules.
     with TemporaryDirectory(dir=ROOT / "node_modules") as tmp:
         upstream = Path(tmp) / "mixdog"
         extracted = Path(tmp) / "package"
-        with ZipFile(BytesIO(staged_zip)) as archive:
-            archive.extractall(extracted)
+        extract_verified(staged_zip, extracted)
         # A calling Git hook or an alternate index belongs to the project checkout.
         local_names = check_output(["git", "rev-parse", "--local-env-vars"], cwd=ROOT, text=True).splitlines()
         git_env = {key: value for key, value in os.environ.items() if key not in local_names}
@@ -106,6 +117,22 @@ def validate_release(staged_zip: bytes) -> None:
             raise SystemExit(f"Official Mixdog release check failed (exit {error.returncode}).") from None
 
 
+def check_install_paths(files: dict[str, str]) -> None:
+    # Include implicit directories: "Docs/a" and "docs/b" also merge at install.
+    spellings: dict[str, str] = {}
+    for name in files:
+        parts = name.split("/")
+        for i, part in enumerate(parts, start=1):
+            reserved = ntpath.isreserved(part) if hasattr(ntpath, "isreserved") else PureWindowsPath(part).is_reserved()
+            if (part.endswith((" ", ".")) or reserved
+                    or any(ord(c) < 32 or c in '<>:"\\|?*' for c in part)):
+                raise SystemExit(f"Skill path cannot be installed on Windows: {name!r}")
+            prefix = "/".join(parts[:i])
+            previous = spellings.setdefault(prefix.casefold(), prefix)
+            if previous != prefix:
+                raise SystemExit(f"Skill paths collide on installation: {previous!r} and {prefix!r}")
+
+
 def build(*, check_only: bool = False, release: bool = False) -> None:
     check_only = check_only or release
     tree = check_output(["git", "write-tree"], cwd=ROOT).decode().strip()
@@ -120,6 +147,7 @@ def build(*, check_only: bool = False, release: bool = False) -> None:
             if mode not in {"100644", "100755"}:
                 raise ValueError(f"Expected a regular skill file: {name}")
             files[name] = oid
+        check_install_paths(files)
         if "SKILL.md" not in files:
             raise ValueError("The standard SKILL.md must be in the Git index")
         if not check_only:
@@ -141,6 +169,8 @@ def build(*, check_only: bool = False, release: bool = False) -> None:
                     archive.writestr(entry, data)
             if check_only:
                 staged_zip = check_staged_zip(batch, tree, rebuilt)
+                if not release:
+                    extract_verified(staged_zip, Path(tmp) / "install")
             batch.stdin.close()
             if batch.wait():
                 raise SystemExit("Could not read staged Git blobs.")

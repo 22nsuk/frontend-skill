@@ -168,6 +168,20 @@ impl Driver<'_> {
         );
         let before = evidence.join("before.json");
         let (_, recorded_at) = record(&before)?;
+        // Exercise the CLI's own pair before synthesizing timestamps for timed cases.
+        // v1 records UTC milliseconds; allow a Windows clock tick between launches.
+        std::thread::sleep(Duration::from_millis(20));
+        let actual_after = evidence.join("recorded-after.json");
+        let (_, after_time) = record(&actual_after)?;
+        self.run(
+            "compare",
+            [&before, &actual_after],
+            0,
+            workloads::CLEAN_REPORT,
+        )?;
+        if after_time <= recorded_at {
+            return Err("second record did not have a later recordedAt".into());
+        }
         if !self.smoke {
             let target = evidence.join("sample.json");
             self.measure("record", || {

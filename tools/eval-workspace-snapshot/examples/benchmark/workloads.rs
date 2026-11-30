@@ -161,6 +161,9 @@ pub enum Case {
     Dense,
 }
 
+pub const CLEAN_REPORT: &str =
+    "No differences in entries, file contents or link targets (root .git excluded).\n";
+
 impl Case {
     pub fn name(&self) -> &'static str {
         match self {
@@ -172,12 +175,7 @@ impl Case {
 
     pub fn comparison(&self, baseline: &[Entry]) -> io::Result<(Vec<Entry>, String, i32)> {
         if matches!(self, Self::Clean) {
-            return Ok((
-                baseline.to_vec(),
-                "No differences in entries, file contents or link targets (root .git excluded).\n"
-                    .into(),
-                0,
-            ));
+            return Ok((baseline.to_vec(), CLEAN_REPORT.into(), 0));
         }
         let files: Vec<_> = baseline
             .iter()

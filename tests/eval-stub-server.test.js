@@ -122,6 +122,24 @@ test('serves static files only within the resolved workspace', { timeout: 8000 }
   assert.equal((await fetch(`${origin}/missing.css`)).status, 404);
 });
 
+test('only the exact reservation endpoint counts as a booking', { timeout: 8000 }, async (t) => {
+  const { origin, lines } = await startServer(t, fixture, ['--port=0', '--delay=0']);
+  for (const method of ['GET', 'HEAD']) {
+    const response = await fetch(origin + '/api/bookings', { method });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'POST');
+    await expectLine(lines, `unexpected ${method} /api/bookings`);
+  }
+  assert.equal((await fetch(origin + '/api/bookings?draft=1', booking)).status, 400);
+  await expectLine(lines, 'unexpected POST /api/bookings (unexpected URL)');
+  assert.equal((await fetch(origin + '/data/requests.csv')).status, 200);
+  const accepted = await fetch(origin + '/api/bookings', booking);
+  assert.equal(accepted.status, 201);
+  assert.deepEqual(await accepted.json(), { id: 'stub-1' });
+  await expectLine(lines, '#1 POST /api/bookings');
+  await expectLine(lines, '#1 responded 201');
+});
+
 test('tells the browser not to reuse responses from another workspace', { timeout: 8000 }, async (t) => {
   const { origin } = await startServer(t, fixture, ['--port=0', '--delay=0']);
   const requests = [

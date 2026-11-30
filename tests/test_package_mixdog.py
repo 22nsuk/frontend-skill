@@ -255,8 +255,31 @@ class MixdogPackageTest(unittest.TestCase):
             ])
             for name, data in blobs.items():
                 self.assertEqual(archive.read(f"frontend-skill/{name}"), data)
+            install = self.root / "install"
+            archive.extractall(install)
+            extracted = {p.relative_to(install).as_posix(): p.read_bytes()
+                         for p in install.rglob("*") if p.is_file()}
+            self.assertEqual(extracted, {name: archive.read(name) for name in archive.namelist()})
         subprocess.run(["git", "add", "--", ARCHIVE_PATH], cwd=self.root, check=True)
         self.build("--check")
+
+    def test_case_collisions_in_staged_files_and_directories_are_not_shipped(self):
+        self.build()
+        subprocess.run(["git", "add", "--", ARCHIVE_PATH], cwd=self.root, check=True)
+        # Stage the two Git paths even on a case-insensitive checkout.
+        subprocess.run(["git", "config", "core.ignorecase", "false"], cwd=self.root, check=True)
+        oid = subprocess.check_output(["git", "rev-parse", ":skills/frontend-skill/reference.md"],
+                                      cwd=self.root, text=True).strip()
+        for name in ["Reference.md", "Reference.md/child", "Notes/a"]:
+            subprocess.run(["git", "update-index", "--add", "--cacheinfo",
+                            f"100644,{oid},skills/frontend-skill/{name}"], cwd=self.root, check=True)
+            if name == "Notes/a":
+                subprocess.run(["git", "update-index", "--add", "--cacheinfo",
+                                f"100644,{oid},skills/frontend-skill/notes/b"], cwd=self.root, check=True)
+            with self.subTest(name=name):
+                self.assert_not_shipped("collide on installation")
+            subprocess.run(["git", "update-index", "--force-remove", "--", f"skills/frontend-skill/{name}"],
+                           cwd=self.root, check=True)
 
     def test_generator_change_must_be_staged_before_replacing_zip(self):
         self.build()

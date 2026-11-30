@@ -44,7 +44,7 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: npx --no-install playwright-core install --with-deps --only-shell chromium
-      - run: node --test tests/eval-stub-server.test.js tests/eval-fixture-baseline.test.js
+      - run: node --test tests/eval-stub-server.test.js tests/eval-fixture-baseline.test.js tests/report-data.test.js
       - name: Type-check the reservation stub and Mixdog manifest helper
         if: runner.os == 'Linux'
         run: npm run typecheck

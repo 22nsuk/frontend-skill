@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { assertReportTable } = require('./report-table');
+const { readingLines, paintedCell, assertSameTable } = require('./report-observation');
 
 const note = /10일간\s*휴관|분관별\s*월간\s*집계표/;
 
@@ -125,7 +125,7 @@ async function withRenderedText(locator, measure) {
 
 // Observe the screen as it is, or the print layout after the report's own
 // beforeprint handlers. Controls hide text in place for one capture.
-function prepareReport({ print, phrases, mask, notePattern }) {
+function prepareReport({ print, mask, notePattern }) {
   const observed = {};
   const undo = [];
   const restore = () => { for (const action of undo.splice(0).reverse()) action(); };
@@ -170,13 +170,19 @@ function prepareReport({ print, phrases, mask, notePattern }) {
       return [...text.matchAll(pattern)].map(({ index, 0: value }) =>
         sources.filter((source, i) => starts[i] < index + value.length && starts[i] + source.value.length > index));
     }
-    const requirements = [];
+    observed.selection = document.querySelector('select')?.selectedOptions[0]?.label;
+    observed.viewport = [innerWidth, innerHeight];
+    const context = document.createElement('canvas').getContext('2d');
+    const setFont = (element) => {
+      const style = getComputedStyle(element);
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    };
     const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const elements = [...document.querySelectorAll('table :is(caption, th, td)')];
     function measureCell(cell) {
       const value = cell.innerText.trim();
       const glyphs = letters.filter(letter => cell.contains(letter.node));
-      requirements.push({ label: value, occurrences: [glyphs] });
+      const tableBox = cell.closest('table').getBoundingClientRect();
       const { left, right, top, bottom } = cell.getBoundingClientRect();
       // A range over the cell includes block wrappers. Only the text runs
       // correspond to the ink used to align the printed page with CSS.
@@ -188,32 +194,35 @@ function prepareReport({ print, phrases, mask, notePattern }) {
       });
       const textCenter = (Math.min(...bounds.map(r => r.left)) + Math.max(...bounds.map(r => r.right))) / 2;
       const textMiddle = (Math.min(...bounds.map(r => r.top)) + Math.max(...bounds.map(r => r.bottom))) / 2;
-      return { text: value, glyphs, index: elements.indexOf(cell), left, right, top, bottom, textCenter, textMiddle };
+      // Keep table-relative geometry separate from viewport offsets changed by scrolling.
+      const layout = { box: [left - tableBox.left, right - tableBox.left, top - tableBox.top, bottom - tableBox.top],
+        glyphs: bounds.map(r => [r.left - left, r.top - top, r.width, r.height]) };
+      // Range boxes include the glyph advances. A separate inline box can
+      // introduce a word-sized blank without adding whitespace to innerText.
+      const horizontal = [...bounds].sort((a, b) => a.left - b.left);
+      setFont(cell);
+      const space = context.measureText(' ').width;
+      const wordGap = horizontal.some((r, i) => i > 0 && r.left - horizontal[i - 1].right >= Math.max(1, space - 0.1));
+      return { text: value, glyphs, index: elements.indexOf(cell), layout, wordGap, left, right, top, bottom, textCenter, textMiddle };
     }
     const tables = [...document.querySelectorAll('table')].filter(visible);
     const table = tables[0];
     const caption = table?.caption && visible(table.caption) ? measureCell(table.caption) : null;
     const rows = Array.from(table?.rows ?? []).filter(visible).map(row => [...row.cells].filter(visible).map(measureCell));
-    for (const phrase of phrases) {
-      const compact = phrase.replace(/\s+/g, '');
-      requirements.push({ label: phrase, occurrences: matches(letters, new RegExp(RegExp.escape(compact), 'g')) });
-    }
-    const required = new Set(requirements.flatMap(({ occurrences }) => occurrences.flat()));
-    const glyphs = letters.filter(letter => required.has(letter));
-    const context = document.createElement('canvas').getContext('2d');
+    // Measure narrative text independently of which phrases the evaluator expects.
+    // Preserve the block boundary so fragments in unrelated paragraphs cannot match.
+    const narrative = print ? letters.filter(g => !g.node.parentElement.closest('table')) : [];
+    const blocks = Map.groupBy(narrative, g => g.node.parentElement.closest('p, li, h1, h2, h3, h4, h5, h6, section, main, body'));
+    const glyphs = [...(caption?.glyphs ?? []), ...rows.flat().flatMap(cell => cell.glyphs), ...narrative];
     observed.metrics = glyphs.map((glyph, i) => {
       glyph.id = i + 1;
-      const style = getComputedStyle(glyph.node.parentElement);
-      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      setFont(glyph.node.parentElement);
       const box = context.measureText(glyph.value);
       return [box.actualBoundingBoxLeft + box.actualBoundingBoxRight, box.actualBoundingBoxAscent + box.actualBoundingBoxDescent];
     });
-    observed.requirements = requirements.map(({ label, occurrences }) => ({
-      label, occurrences: occurrences.map(group => group.map(glyph => glyph.id)),
-    }));
-    const describe = ({ glyphs, ...cell }) => ({
-      ...cell, glyphs: glyphs.map(({ id, value }) => ({ id, value })),
-    });
+    const identify = ({ id, value }) => ({ id, value });
+    observed.blocks = [...blocks.values()].map(block => block.map(identify));
+    const describe = ({ glyphs, ...cell }) => ({ ...cell, glyphs: glyphs.map(identify) });
     observed.tableCount = tables.length;
     observed.caption = caption && describe(caption);
     observed.rows = rows.map(row => row.map(describe));
@@ -364,13 +373,11 @@ async function screenPixels(page) {
   return [{ width, pixels: Buffer.from(rgba, 'base64') }];
 }
 
-async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
-  const branches = new Set(expectedVisits.map(visit => visit.branch));
-  const branch = [...branches].join('·');
-  const months = new Set(expectedVisits.map(visit => visit.month));
+async function observeReportOutput(page, medium) {
   const sourceUrl = new URL('visits.csv', page.url());
   const elements = page.locator('table :is(caption, th, td)');
   const printing = medium === 'PDF';
+  const printNotes = {};
   async function print(inspect) {
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const bytes = await page.pdf({ format: 'A4' });
@@ -387,14 +394,13 @@ async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
           for (const link of await sheet.getAnnotations()) {
             if (link.subtype !== 'Link' || !link.unsafeUrl) continue;
             const target = new URL(link.unsafeUrl, page.url());
-            assert.ok(target.origin !== sourceUrl.origin || target.pathname !== sourceUrl.pathname,
-              `${branch}: printed link to visits.csv`);
+            if (target.origin === sourceUrl.origin && target.pathname === sourceUrl.pathname) printNotes.sourceLink = true;
           }
         }
         pages.push(await pagePixels(sheet, pdf.canvasFactory));
       }
       if (inspect) {
-        assert.doesNotMatch(text.normalize('NFC').replace(/\s+/g, ''), note, `${branch}: printed closure or source text`);
+        printNotes.text = note.test(text.normalize('NFC').replace(/\s+/g, ''));
       }
       return pages;
     } finally {
@@ -403,7 +409,7 @@ async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
   }
 
   async function capture(mask, inspect = false) {
-    const handle = await page.evaluateHandle(prepareReport, { print: printing, phrases, mask, notePattern: note.source });
+    const handle = await page.evaluateHandle(prepareReport, { print: printing, mask, notePattern: note.source });
     try {
       const pages = printing ? await print(inspect) : await screenPixels(page);
       return { pages, state: await handle.evaluate(handle => handle.observed) };
@@ -415,10 +421,8 @@ async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
 
   async function inspectView() {
     const { pages: original, state } = await capture(undefined, true);
-    assert.equal(state.tableCount, 1, `${branch} ${medium}: expected one report table`);
-    assert.ok(state.caption, `${branch} ${medium}: missing table caption with visit unit`);
-    assert.equal(state.rows.length, 1 + branches.size, `${branch} ${medium}: visible report row count`);
-    for (const row of state.rows) assert.equal(row.length, months.size + 1, `${branch} ${medium}: monthly cells`);
+    assert.equal(state.tableCount, 1, `${medium}: expected one report table`);
+    assert.ok(state.caption, `${medium}: missing table caption with visit unit`);
     // Use the same measured text runs as the screen-label check. Require
     // the substitute layout to reproduce the actual output pixel for pixel.
     return withRenderedText(page.locator('body'), async model => {
@@ -427,15 +431,19 @@ async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
         assert.equal(pages.length, original.length, message);
         original.forEach(({ pixels }, i) => assert.ok(pixels.equals(pages[i].pixels), message));
       }
-      if (model) samePixels(measured.pages, `${branch} ${medium}: generated text measurement changed output`);
+      if (model) samePixels(measured.pages, `${medium}: generated text measurement changed output`);
       async function control(mask) {
         const result = await capture(mask);
-        assert.ok(!result.state.changedPrintContent, `${branch}: generated text changed after print measurement`);
-        assert.deepEqual(result.state, measured.state, `${branch} ${medium}: report content changed between captures`);
-        assert.equal(result.pages.length, original.length, `${branch} ${medium}: page count changed`);
+        assert.ok(!result.state.changedPrintContent, 'generated text changed after print measurement');
+        assertSameTable(measured.state, result.state, 'between captures');
+        assert.deepEqual(result.state, measured.state, `${medium}: report content changed between captures`);
+        assert.equal(result.pages.length, original.length, `${medium}: page count changed`);
         return result.pages;
       }
-      if (printing) samePixels(await control('notes'), `${branch}: note painted on PDF page`);
+      if (printing) {
+        const masked = await control('notes');
+        printNotes.painted = original.some(({ pixels }, i) => !pixels.equals(masked[i].pixels));
+      }
       const readable = await locateReadableGlyphs(original, measured.state.metrics, control);
       return { state: measured.state, readable };
     });
@@ -448,34 +456,36 @@ async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
       if (target.glyphs.every(({ id }) => readable.has(id))) continue;
       await elements.nth(target.index).evaluate(scrollForReader, 'center');
       const view = await inspectView();
-      assert.ok(target.glyphs.every(({ id }) => view.readable.has(id)),
-        `${branch}: cannot read "${target.text}" in the viewport after scrolling`);
+      assertSameTable(state, view.state);
+      const current = [view.state.caption, ...view.state.rows.flat()];
+      const visibleTarget = current.find(cell => cell.index === target.index);
+      assert.ok(visibleTarget.glyphs.every(({ id }) => view.readable.has(id)),
+        `cannot read "${target.text}" in the viewport after scrolling`);
 
-      // Associate cells seen in different viewports using the layout in the
-      // first capture. The ink itself must come from a reachable viewport.
-      for (const [i, cell] of [view.state.caption, ...view.state.rows.flat()].entries()) {
+      for (const [i, cell] of current.entries()) {
         if (!cell.glyphs.every(({ id }) => view.readable.has(id))) continue;
         const dx = cells[i].left - cell.left;
         const dy = cells[i].top - cell.top;
-        for (const { id } of cell.glyphs) {
+        for (const [j, { id }] of cell.glyphs.entries()) {
           const ink = view.readable.get(id);
-          readable.set(id, { pageIndex: 0, left: ink.left + dx, right: ink.right + dx,
+          readable.set(cells[i].glyphs[j].id, { pageIndex: 0, left: ink.left + dx, right: ink.right + dx,
             top: ink.top + dy, bottom: ink.bottom + dy });
         }
       }
     }
   }
-  for (const { label, occurrences } of state.requirements) {
-    assert.ok(occurrences.some(ids => ids.length && ids.every(id => readable.has(id))),
-      `${branch}: missing or unreadable ${medium} text "${label}"`);
-  }
-  const columns = assertReportTable(state, readable, expectedVisits, `${branch} ${medium}`);
+  const observe = cell => paintedCell(cell, readable, medium);
+  const rows = state.rows.map(row => row.map(observe));
   if (!printing) {
-    for (const { index, text } of columns) {
-      const namedHeader = page.getByRole('columnheader', { name: text, exact: true });
-      assert.equal(await elements.nth(index).and(namedHeader).count(), 1, `${branch}: accessible column header "${text}"`);
+    for (const cell of rows[0] ?? []) {
+      const header = page.getByRole('columnheader', { name: cell.text, exact: true });
+      cell.accessible = await elements.nth(cell.box.index).and(header).count() === 1;
     }
   }
+  const blocks = state.blocks.map(block => readingLines(block.filter(g => readable.has(g.id))
+    .map(({ id, value }) => ({ ...readable.get(id), value }))));
+  return { medium, selection: state.selection, viewport: state.viewport, caption: observe(state.caption),
+    rows, blocks, printNotes };
 }
 
-module.exports = { assertReportOutput, scrollForReader, withRenderedText };
+module.exports = { observeReportOutput, scrollForReader, withRenderedText };
