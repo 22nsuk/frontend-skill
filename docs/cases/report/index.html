@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>생활공유시설 운영 현황 — 합성 보고서</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #20252c; background: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; line-height: 1.65; }
+    main { max-width: 76rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1 { margin: .35rem 0; font-size: clamp(1.6rem, 5vw, 2rem); line-height: 1.35; }
+    h2 { margin: 2rem 0 .6rem; font-size: 1.2rem; }
+    p, th, td, summary { word-break: keep-all; overflow-wrap: anywhere; }
+    header, .reading-note { max-width: 53rem; }
+    .meta { color: #465365; }
+    .synthetic { display: inline-block; padding: .15rem .55rem; border: 1px solid #6d7785; font-size: .9rem; }
+    .skip { position: absolute; inset: .5rem auto auto .5rem; padding: .65rem 1rem; background: #fff; transform: translateY(-200%); }
+    .skip:focus { transform: none; }
+    a { color: #155b8b; text-underline-offset: .2em; }
+    :focus-visible { outline: 3px solid #175f93; outline-offset: 3px; }
+    form { display: flex; align-items: end; gap: .75rem 1rem; flex-wrap: wrap; padding: 1rem; background: #f1f4f7; }
+    form[hidden] { display: none; }
+    label { display: block; margin-bottom: .25rem; font-weight: 600; }
+    .search-field { flex: 1 1 18rem; min-width: 0; }
+    input, select, button { font: inherit; color: inherit; background: #fff; border: 1px solid #6d7785; border-radius: .2rem; min-height: 2.75rem; padding: .45rem .65rem; max-width: 100%; }
+    input { width: 100%; }
+    button { cursor: pointer; }
+    .result-count { margin-block: .8rem; }
+    .table-region { max-width: 100%; overflow-x: auto; border: 1px solid #a3adba; }
+    table { border-collapse: collapse; width: 100%; min-width: 58rem; table-layout: fixed; }
+    caption { padding: .75rem; text-align: left; font-weight: 600; background: #f1f4f7; }
+    th, td { padding: .85rem .75rem; text-align: left; vertical-align: top; border-bottom: 1px solid #c2c9d2; }
+    thead th { background: #f1f4f7; }
+    tbody th { font-weight: 600; }
+    tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+    .facility { width: 23%; }
+    .value-column { width: 16%; }
+    .change-column { width: 11%; }
+    .condition-column { width: 34%; }
+    .measure { display: block; margin-top: .35rem; font-weight: 400; }
+    .value, .change { display: block; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .period, .state { display: block; margin-top: .3rem; font-size: .9rem; }
+    .period time { white-space: nowrap; }
+    .condition { margin: 0; }
+    details { margin-top: .6rem; }
+    summary { padding: .25rem 0; cursor: pointer; color: #155b8b; }
+    details p { margin-bottom: .25rem; }
+    .empty { padding: 1rem; border: 1px solid #a3adba; }
+    [hidden] { display: none !important; }
+    @media (max-width: 34rem) {
+      main { padding-inline: 1rem; }
+      form > div, form > button { width: 100%; }
+      select { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <main id="main">
+    <header>
+      <span class="synthetic">합성 데이터 · 가상의 시설과 기록</span>
+      <h1>생활공유시설 운영 현황</h1>
+      <p class="meta">2026년 9월·10월 비교 · 작성 기준 2026-11-05</p>
+      <p>시설별로 다른 운영 지표를 모았다. 월간 집계가 끝난 작업실 이용은 <strong>180건 증가</strong>, 수선 완료는 <strong>30건 감소</strong>했고, 확인된 분실은 두 달 모두 <strong>0건</strong>이었다. 업무가 다른 지표이므로 합산해 전체 이용량으로 해석하지 않는다.</p>
+      <p>식기 대여는 10월 값이 미집계다. 장비 점검률의 이번 값은 <strong>10월 27일 중간 집계</strong>이므로 10월 말 확정값과 구분한다.</p>
+    </header>
+
+    <section aria-labelledby="figures-heading">
+      <h2 id="figures-heading">시설별 수치와 비교 조건</h2>
+      <form id="filters" role="search" aria-label="운영 지표 찾기" hidden>
+        <div class="search-field">
+          <label for="query">시설명·지표 검색</label>
+          <input id="query" type="search" placeholder="예: 공유도구" autocomplete="off">
+        </div>
+        <div>
+          <label for="status-filter">이번 값의 집계 상태</label>
+          <select id="status-filter">
+            <option value="all">전체</option>
+            <option value="집계 완료">집계 완료</option>
+            <option value="중간 집계">중간 집계</option>
+            <option value="미집계">미집계</option>
+          </select>
+        </div>
+        <button id="reset-filters" type="button">검색·필터 초기화</button>
+      </form>
+      <noscript><p>전체 지표를 표시합니다. 시설이나 지표 이름은 브라우저의 페이지 찾기로 검색할 수 있습니다.</p></noscript>
+      <p id="result-count" class="result-count" role="status" aria-live="polite" aria-atomic="true">5개 지표 전체 표시</p>
+      <p class="meta" id="table-help">값마다 기간과 단위를 표시했다. 좁은 화면에서는 표 안을 좌우로 스크롤할 수 있다. 필터는 아래 표에만 적용되며 위 요약은 전체 자료를 설명한다.</p>
+
+      <div class="table-region" role="region" aria-label="시설별 운영 수치 표" aria-describedby="table-help" tabindex="0">
+        <table>
+          <caption>시설별 이전 값·이번 값과 차이</caption>
+          <colgroup><col class="facility"><col class="value-column"><col class="value-column"><col class="change-column"><col class="condition-column"></colgroup>
+          <thead>
+            <tr><th scope="col">시설·지표</th><th scope="col">이전 값·기간</th><th scope="col">이번 값·기간</th><th scope="col">차이</th><th scope="col">비교 조건·합성 근거</th></tr>
+          </thead>
+          <tbody>
+            <tr data-status="집계 완료" data-source="workroom">
+              <th scope="row">새봄생활문화센터 야간공유작업실<span class="measure">공간 이용</span></th>
+              <td><span class="value">1,200건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
+              <td><span class="value">1,380건</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span><span class="state">집계 완료</span></td>
+              <td><span class="change">+180건</span>증가</td>
+              <td><p class="condition">월간 이용 건수이며 동일인의 반복 이용을 포함한다. 9월은 30일간·10월은 31일간의 총량으로 일평균 변화와 구분한다.</p><details><summary>작업실 집계 근거</summary><p><strong>가상 작업실 월간 이용대장</strong></p><p>동일한 이용 완료 기준으로 집계한 합성 기록이다. 9월 1200건과 10월 1380건을 비교했다.</p></details></td>
+            </tr>
+            <tr data-status="집계 완료" data-source="repair">
+              <th scope="row">동북생활권 이동수선·자전거정비공방<span class="measure">수선 완료</span></th>
+              <td><span class="value">240건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
+              <td><span class="value">210건</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span><span class="state">집계 완료</span></td>
+              <td><span class="change">−30건</span>감소</td>
+              <td><p class="condition">9월 운영 24일·10월 운영 21일이다. 월간 완료 건수 감소만으로 일평균 처리량이나 수요가 줄었다고 판단할 수 없다.</p><details><summary>수선·운영일 근거</summary><p><strong>가상 수선 완료·운영일 기록</strong></p><p>합성 수선 완료 기록은 9월 240건과 10월 210건이다. 운영일로 나누면 두 달 모두 하루 10건이다.</p></details></td>
+            </tr>
+            <tr data-status="집계 완료" data-source="tools">
+              <th scope="row">해솔마을공유도구도서관 대여관리실<span class="measure">분실 확인</span></th>
+              <td><span class="value">0건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
+              <td><span class="value">0건</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span><span class="state">집계 완료</span></td>
+              <td><span class="change">0건</span>변화 없음</td>
+              <td><p class="condition">반납기한이 지난 대여 건을 확인한 결과다. 두 달 모두 확인된 분실이 0건이며 대여 자체가 없었다는 뜻은 아니다.</p><details><summary>분실 확인 근거</summary><p><strong>가상 대여·반납 대조 기록</strong></p><p>합성 대조 기록에서 9월과 10월의 분실 확인 건수는 각각 0건이다. 미집계를 0으로 채운 값이 아니다.</p></details></td>
+            </tr>
+            <tr data-status="미집계" data-source="tableware">
+              <th scope="row">서남생활권 다회용식기공유소 공동회수거점<span class="measure">대여 완료</span></th>
+              <td><span class="value">320건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
+              <td><span class="value">미집계</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span></td>
+              <td><span class="change">산출 안 함</span></td>
+              <td><p class="condition">10월 대여대장 이관이 끝나지 않아 값이 없다. 0건으로 취급하거나 두 달의 차이를 계산하지 않는다.</p><details><summary>미집계 사유</summary><p><strong>가상 대여대장 이관 메모</strong></p><p>9월 합성 집계는 320건이다. 10월 값은 대장 이관 미완료로 비어 있으며 이후 확정값은 이 자료에 없다.</p></details></td>
+            </tr>
+            <tr data-status="중간 집계" data-source="inspection">
+              <th scope="row">중앙생활권 재사용전자장비 순환지원센터<span class="measure">정기점검 완료율</span></th>
+              <td><span class="value">80.0%</span><span class="period"><time datetime="2026-09-30">2026-09-30</time> 기준</span></td>
+              <td><span class="value">85.0%</span><span class="period"><time datetime="2026-10-27">2026-10-27</time> 기준</span><span class="state">중간 집계</span></td>
+              <td><span class="change">+5.0%p</span>증가</td>
+              <td><p class="condition">같은 점검 대상 40대 중 완료 비율이다. 10월은 27일 기준 중간 집계이며 10월 말 확정값과 구분한다.</p><details><summary>완료율 계산 근거</summary><p><strong>가상 정기점검 진행 기록</strong></p><p>합성 기록상 9월 30일 32대/40대와 10월 27일 34대/40대가 완료됐다. 완료율은 각각 80.0%와 85.0%다.</p></details></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p id="empty-message" class="empty" hidden>일치하는 지표가 없습니다. 검색어를 지우거나 집계 상태를 전체로 바꿔 보세요.</p>
+    </section>
+
+    <section class="reading-note" aria-labelledby="method-heading">
+      <h2 id="method-heading">수치의 의미와 원자료</h2>
+      <p>차이는 이번 값에서 이전 값을 뺀 값이다. 비율의 차이인 <strong>%p는 퍼센트포인트</strong>를 뜻한다. 점검 완료율의 +5.0%p를 상대 증가율 +5.0%로 읽지 않는다. 이번 값이 없는 식기 대여는 차이도 산출하지 않았다.</p>
+      <p>모든 기관명·기간·수치·근거 기록은 이 보고서를 위해 만든 합성 자료다. 실제 시설의 실적을 나타내지 않는다. <a href="data.csv">합성 원자료 CSV 열기</a></p>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const form = document.querySelector('#filters');
+      const query = document.querySelector('#query');
+      const statusFilter = document.querySelector('#status-filter');
+      const resultCount = document.querySelector('#result-count');
+      const emptyMessage = document.querySelector('#empty-message');
+      const rows = Array.from(document.querySelectorAll('tbody tr'));
+      const normalize = value => value.normalize('NFKC').trim().toLocaleLowerCase('ko');
+      const searchableRows = rows.map(row => ({
+        row,
+        text: normalize(row.querySelector('th').textContent),
+        status: row.dataset.status
+      }));
+
+      function update() {
+        const phrase = normalize(query.value);
+        const status = statusFilter.value;
+        let count = 0;
+        for (const item of searchableRows) {
+          const matches = item.text.includes(phrase) && (status === 'all' || item.status === status);
+          item.row.hidden = !matches;
+          if (matches) count += 1;
+        }
+        resultCount.textContent = `${rows.length}개 지표 중 ${count}개 표시 · 집계 상태: ${status === 'all' ? '전체' : status}`;
+        emptyMessage.hidden = count !== 0;
+      }
+
+      form.addEventListener('submit', event => event.preventDefault());
+      query.addEventListener('input', update);
+      statusFilter.addEventListener('change', update);
+      document.querySelector('#reset-filters').addEventListener('click', () => {
+        query.value = '';
+        statusFilter.value = 'all';
+        update();
+        query.focus();
+      });
+      form.hidden = false;
+      update();
+    })();
+  </script>
+</body>
+</html>
