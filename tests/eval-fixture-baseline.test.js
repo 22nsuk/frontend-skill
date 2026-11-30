@@ -13,7 +13,7 @@ const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
-const { assertReportOutput, scrollForReader } = require('./helpers/report-print');
+const { assertReportOutput, scrollForReader, withRenderedText } = require('./helpers/report-print');
 const { startServer } = require('./helpers/eval-stub-server');
 const { withRetry } = require('../docs/eval-fixture/server/retry');
 
@@ -653,80 +653,8 @@ async function wordIsReadable(page, part, alignment, generated) {
   });
 }
 
-// DOM ranges cannot select generated text. Measure it with same-style spans
-// and compare each measured crop with the untouched pseudo-element's pixels.
-function prepareTextRuns(root, marker) {
-  const hosts = [root, ...root.querySelectorAll('*')].filter(host =>
-    ['::before', '::after'].some(side => !['normal', 'none'].includes(getComputedStyle(host, side).content)));
-  const style = document.createElement('style');
-  const copies = [];
-  hosts.forEach((host, index) => host.setAttribute(marker, String(index)));
-  return {
-    count: hosts.length,
-    prepare(runs) {
-      for (const { index, side, text } of runs) {
-        const host = hosts[index];
-        const css = getComputedStyle(host, side);
-        const span = document.createElement('span');
-        for (const property of css) span.style.setProperty(property, css.getPropertyValue(property));
-        span.style.content = 'normal';
-        span.textContent = text;
-        style.textContent += `[${marker}="${index}"]${side} { content: none !important; }\n`;
-        copies.push({ host, side, span });
-      }
-    },
-    measure() {
-      document.head.append(style);
-      for (const { host, side, span } of copies) {
-        if (side === '::before') host.prepend(span);
-        else host.append(span);
-      }
-    },
-    original() {
-      style.remove();
-      for (const { span } of copies) span.remove();
-    },
-    restore() {
-      this.original();
-      for (const host of hosts) host.removeAttribute(marker);
-    },
-  };
-}
-
-async function renderedPseudoText(page, marker) {
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    const { documents: [doc], strings } = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] });
-    const runs = new Map();
-    const key = strings.indexOf(marker);
-    for (const [i, node] of doc.layout.nodeIndex.entries()) {
-      const side = strings[doc.nodes.nodeName[node]];
-      const text = strings[doc.layout.text[i]];
-      if (!text || !['::before', '::after'].includes(side)) continue;
-      const attrs = doc.nodes.attributes[doc.nodes.parentIndex[node]];
-      const pos = attrs.indexOf(key);
-      if (pos < 0) continue;
-      if (!runs.has(node)) runs.set(node, { index: Number(strings[attrs[pos + 1]]), side, text: '' });
-      runs.get(node).text += text;
-    }
-    return [...runs.values()];
-  } finally {
-    await cdp.detach();
-  }
-}
-
-async function paintedText(locator) {
-  const marker = `data-report-${crypto.randomUUID()}`;
-  const model = await locator.evaluateHandle(prepareTextRuns, marker);
-  try {
-    if (!await model.evaluate(runs => runs.count)) return await measureWords(locator);
-    const text = await renderedPseudoText(locator.page(), marker);
-    await model.evaluate((runs, text) => { runs.prepare(text); runs.measure(); }, text);
-    return await measureWords(locator, model);
-  } finally {
-    await model.evaluate(runs => runs.restore());
-    await model.dispose();
-  }
+function paintedText(locator) {
+  return withRenderedText(locator, model => measureWords(locator, model));
 }
 
 // Measure each word separately so adjacent ink cannot stand in for its glyphs.
@@ -877,7 +805,7 @@ test('monthly totals follow their painted column headers on screen and in print'
     tbody td:nth-child(2) { order: 1; }
   `;
   const style = await page.addStyleTag({ content: '@media screen { tbody td::after { content: "0"; } }' });
-  await assert.rejects(assertReportOutput(page, options, 'screen'), /generated text changes monthly value/);
+  await assert.rejects(assertReportOutput(page, options, 'screen'), /monthly visits from CSV/);
   for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
     await page.emulateMedia({ media });
     await style.evaluate(node => {
@@ -885,7 +813,7 @@ test('monthly totals follow their painted column headers on screen and in print'
         content: "0"; color: transparent; background: black; background-clip: text; print-color-adjust: exact;
       }`;
     });
-    await assert.rejects(assertReportOutput(page, options, medium), /generated text changes monthly value/);
+    await assert.rejects(assertReportOutput(page, options, medium), /monthly visits from CSV/);
     // Moving only the values changes the report. Moving the headers with
     // them preserves the CSV mapping, even though May now precedes April.
     await style.evaluate((node, css) => { node.textContent = css; }, swappedValues);
@@ -907,6 +835,23 @@ test('monthly totals follow their painted column headers on screen and in print'
   for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
     await page.emulateMedia({ media });
     await assertReportOutput(page, options, medium);
+  }
+  await page.emulateMedia({ media: 'screen' });
+  await page.locator('select').selectOption('마루');
+  await page.locator('tbody tr:not([hidden]) td').evaluateAll(cells => {
+    for (const cell of cells) {
+      const [first, last] = cell.textContent.split(',');
+      const suffix = document.createElement('span');
+      suffix.textContent = last;
+      cell.replaceChildren(first, suffix);
+    }
+  });
+  await page.addStyleTag({ content: 'td span::before { content: ","; }' });
+  for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
+    await page.emulateMedia({ media });
+    await assertReportOutput(page, {
+      ...options, branch: '마루', expectedVisits: [['4월', '1200'], ['5월', '1080'], ['6월', '1320']],
+    }, medium);
   }
 });
 
@@ -973,6 +918,17 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
     style.textContent = '.summary { filter: grayscale(1); } .summary::after { content: " 휴관"; }';
   });
   await assert.rejects(check(), /note painted on PDF page/);
+  await page.locator('.summary').evaluate(node => {
+    const closure = document.createElement('span');
+    const duration = document.createElement('span');
+    closure.textContent = '휴관';
+    duration.textContent = '10일간';
+    node.replaceChildren(closure, duration);
+  });
+  await printStyle.evaluate(style => {
+    style.textContent = '.summary { display: inline-flex; flex-direction: row-reverse; filter: grayscale(1); }';
+  });
+  await assert.rejects(check(), /note painted on PDF page/);
   await page.locator('.summary').evaluate(node => { node.textContent = '솔빛 분관은 10일간 휴관했습니다.'; });
   await printStyle.evaluate(style => {
     style.textContent = '.summary { color: transparent; background: black; background-clip: text; print-color-adjust: exact; filter: grayscale(1); }';
@@ -995,7 +951,7 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
   await theme.evaluate(style => { style.textContent = 'tbody td:nth-child(3) { clip-path: inset(calc(50% - 1px) 0); }'; });
   await assert.rejects(check(), /unreadable.*600/);
   await theme.evaluate(style => { style.textContent = 'tbody td::after { content: "0"; }'; });
-  await assert.rejects(check(), /generated text.*monthly/);
+  await assert.rejects(check(), /monthly visits from CSV/);
   await page.locator('h1').evaluate(heading => {
     const prefix = document.createElement('span');
     prefix.textContent = '2025년 2분기';

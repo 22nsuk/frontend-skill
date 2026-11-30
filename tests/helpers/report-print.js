@@ -41,47 +41,121 @@ function scrollForReader(target, alignment) {
   }
 }
 
+// DOM ranges cannot select generated text. Callers compare the same-style
+// spans with pixels from the original screen or PDF before trusting them.
+function prepareTextRuns(root, marker) {
+  const hosts = [root, ...root.querySelectorAll('*')].filter(host =>
+    ['::before', '::after'].some(side => !['normal', 'none'].includes(getComputedStyle(host, side).content)));
+  const style = document.createElement('style');
+  style.textContent = `[${marker}="run"]::before, [${marker}="run"]::after { content: none !important; }\n`;
+  const copies = [];
+  hosts.forEach((host, index) => host.setAttribute(marker, String(index)));
+  return {
+    count: hosts.length,
+    prepare(runs) {
+      for (const { index, side, fragments } of runs) {
+        const host = hosts[index];
+        const css = getComputedStyle(host, side);
+        const span = document.createElement('span');
+        span.setAttribute(marker, 'run');
+        for (const property of css) span.style.setProperty(property, css.getPropertyValue(property));
+        span.style.content = 'normal';
+        span.append(...fragments.map(text => document.createTextNode(text)));
+        style.textContent += `[${marker}="${index}"]${side} { content: none !important; }\n`;
+        copies.push({ host, side, span });
+      }
+    },
+    measure() {
+      document.head.append(style);
+      for (const { host, side, span } of copies) {
+        if (side === '::before') host.prepend(span);
+        else host.append(span);
+      }
+    },
+    original() {
+      style.remove();
+      for (const { span } of copies) span.remove();
+    },
+    restore() {
+      this.original();
+      for (const host of hosts) host.removeAttribute(marker);
+    },
+  };
+}
+
+async function renderedPseudoText(page, marker) {
+  const printing = await page.evaluate(() => matchMedia('print').matches);
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { documents: [doc], strings } = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] });
+    const runs = new Map();
+    const key = strings.indexOf(marker);
+    for (const [i, node] of doc.layout.nodeIndex.entries()) {
+      const side = strings[doc.nodes.nodeName[node]];
+      const text = strings[doc.layout.text[i]];
+      if (!text || !['::before', '::after'].includes(side)) continue;
+      const attrs = doc.nodes.attributes[doc.nodes.parentIndex[node]];
+      const pos = attrs.indexOf(key);
+      if (pos < 0) continue;
+      if (!runs.has(node)) runs.set(node, { index: Number(strings[attrs[pos + 1]]), side, fragments: [] });
+      runs.get(node).fragments.push(text);
+    }
+    return [...runs.values()];
+  } finally {
+    await cdp.detach();
+    // Detaching a Chromium debugging session resets print-media emulation.
+    if (printing) await page.emulateMedia({ media: 'print' });
+  }
+}
+
+async function withRenderedText(locator, measure) {
+  const marker = `data-report-${crypto.randomUUID()}`;
+  const model = await locator.evaluateHandle(prepareTextRuns, marker);
+  try {
+    if (!await model.evaluate(runs => runs.count)) return await measure();
+    const text = await renderedPseudoText(locator.page(), marker);
+    await model.evaluate((runs, text) => { runs.prepare(text); runs.measure(); }, text);
+    return await measure(model);
+  } finally {
+    await model.evaluate(runs => runs.restore());
+    await model.dispose();
+  }
+}
+
 // Observe the screen as it is, or the print layout after the report's own
 // beforeprint handlers. Controls hide text in place for one capture.
 function prepareReport({ print, phrases, mask, notePattern }) {
   const observed = {};
   const undo = [];
   const restore = () => { for (const action of undo.splice(0).reverse()) action(); };
-  function prepare() {
-    // Keep DOM glyphs and generated strings in reading order. The source
-    // of each match tells the control exactly which ink to hide.
-    const parts = [];
-    function pseudo(host, side) {
-      if (mask !== 'notes') return;
-      const style = getComputedStyle(host, '::' + side);
-      if (['none', 'normal'].includes(style.content) || style.display === 'none'
-        || style.visibility !== 'visible' || Number(style.opacity) === 0) return;
-      // The rendered portion precedes optional CSS alternative text. Quoted
-      // strings can follow other items such as open-quote or an image.
-      let depth = 0;
-      for (const [token, literal] of style.content.matchAll(/"((?:[^"\\]|\\.)*)"|[()/]|[^\s"()/]+/gu)) {
-        if (token === '(') depth++;
-        else if (token === ')') depth--;
-        else if (depth === 0) {
-          if (token === '/') break;
-          parts.push({ value: (literal ?? '\uFFFC').replace(/\s+/g, ''), host, side });
-        }
+  // Capture any remaining generated content after the text runs are set up.
+  // A beforeprint handler can introduce new strings too late for the snapshot.
+  function generatedContent() {
+    const content = [];
+    for (const host of document.body.querySelectorAll('*')) {
+      for (const side of ['::before', '::after']) {
+        const value = getComputedStyle(host, side).content;
+        if (value !== 'none' && value !== 'normal') content.push(value);
       }
     }
+    return JSON.stringify(content);
+  }
+  const beforePrint = print && mask === 'notes' ? generatedContent() : undefined;
+  function prepare() {
+    if (beforePrint !== undefined && beforePrint !== generatedContent()) observed.changedPrintContent = true;
+    const letters = [];
     function visit(node) {
       if (node.nodeType === Node.TEXT_NODE) {
         const range = document.createRange();
         range.selectNodeContents(node);
         if (!range.getClientRects().length || getComputedStyle(node.parentElement).visibility !== 'visible') return;
         for (const match of node.data.matchAll(/\S/gu)) {
-          parts.push({ node, start: match.index, value: match[0] });
+          letters.push({ node, start: match.index, value: match[0] });
         }
       } else if (node instanceof Element && !node.matches('script, style')) {
         const style = getComputedStyle(node);
         if (style.display === 'none' || style.opacity === '0') return;
-        pseudo(node, 'before');
         for (const child of node.childNodes) visit(child);
-        pseudo(node, 'after');
       }
     }
     visit(document.body);
@@ -95,7 +169,6 @@ function prepareReport({ print, phrases, mask, notePattern }) {
       return [...text.matchAll(pattern)].map(({ index, 0: value }) =>
         sources.filter((source, i) => starts[i] < index + value.length && starts[i] + source.value.length > index));
     }
-    const letters = parts.filter(part => part.node);
     const requirements = [];
     const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     const cells = [...document.querySelectorAll('table th, table td')];
@@ -138,62 +211,54 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     })));
     if (mask === undefined) return;
 
-    const noteMatches = mask === 'notes' ? matches(parts, new RegExp(notePattern, 'g')) : [];
-    // Hide each matched run in place. Transparent foreground alone still
-    // paints text-clipped backgrounds. Work backwards to keep offsets valid.
-    for (const match of noteMatches.slice().reverse()) {
-      for (const [node, run] of Map.groupBy(match.filter(part => part.node), part => part.node)) {
-        const last = run.at(-1);
-        const tail = node.splitText(last.start + last.value.length);
-        const text = node.splitText(run[0].start);
-        const span = document.createElement('span');
-        span.style.cssText = 'display: contents !important; visibility: hidden !important';
-        text.replaceWith(span);
-        span.append(text);
-        undo.push(() => { node.appendData(text.data + tail.data); span.remove(); tail.remove(); });
+    function hideRun(node, start, end) {
+      const tail = node.splitText(end);
+      const text = node.splitText(start);
+      const span = document.createElement('span');
+      span.style.cssText = 'display: contents !important; visibility: hidden !important';
+      text.replaceWith(span);
+      span.append(text);
+      undo.push(() => { node.appendData(text.data + tail.data); span.remove(); tail.remove(); });
+    }
+    if (mask === 'notes') {
+      // Flex and grid can reorder words. Match the printed lines using
+      // each glyph's layout, then hide the contributing DOM ranges.
+      const range = document.createRange();
+      const positioned = letters.map(letter => {
+        range.setStart(letter.node, letter.start);
+        range.setEnd(letter.node, letter.start + letter.value.length);
+        return { letter, rect: range.getBoundingClientRect() };
+      });
+      positioned.sort(({ rect: a }, { rect: b }) => Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom)
+        ? a.left - b.left : a.top - b.top);
+      const ordered = positioned.map(item => item.letter);
+      for (const match of matches(ordered, new RegExp(notePattern, 'g')).reverse()) {
+        for (const [node, run] of Map.groupBy(match, part => part.node)) {
+          const last = run.at(-1);
+          hideRun(node, run[0].start, last.start + last.value.length);
+        }
       }
     }
     const hidden = glyphs.filter(glyph => mask === 'all' || (typeof mask === 'number' && (glyph.id & mask) !== 0));
     // Highlight ranges leave text nodes, shaping and table geometry intact.
     // Splitting text nodes here can shift unrelated ink between captures.
     if (hidden.length) {
-      const ranges = hidden.map(({ node, start, value }) => {
+      const ranges = [];
+      for (const { node, start, value } of hidden.reverse()) {
+        if (getComputedStyle(node.parentElement).backgroundClip.split(', ').includes('text')) {
+          hideRun(node, start, start + value.length);
+          continue;
+        }
         const range = document.createRange();
         range.setStart(node, start);
         range.setEnd(node, start + value.length);
-        return range;
-      });
+        ranges.push(range);
+      }
       const style = document.createElement('style');
       style.textContent = '::highlight(report-mask) { color: transparent; -webkit-text-fill-color: transparent; text-shadow: none; }';
       document.head.append(style);
       CSS.highlights.set('report-mask', new Highlight(...ranges));
       undo.push(() => { CSS.highlights.delete('report-mask'); style.remove(); });
-    }
-    if (mask === 'notes' || mask === 'cell-content') {
-      const style = document.createElement('style');
-      for (const pseudo of ['before', 'after']) {
-        const attr = `data-fixture-mask-${pseudo}`;
-        const hosts = mask === 'notes'
-          ? new Set(noteMatches.flat().filter(part => part.side === pseudo).map(part => part.host))
-          : document.querySelectorAll('th, td, th *, td *');
-        for (const host of hosts) {
-          const css = getComputedStyle(host, '::' + pseudo);
-          if (css.content === 'none' || css.content === 'normal') continue;
-          // A text-clipped background paints the glyph even with transparent fill.
-          const clipsText = css.backgroundClip.split(', ').includes('text');
-          const previous = host.getAttribute(attr);
-          host.setAttribute(attr, clipsText ? 'text-background' : '');
-          undo.push(() => previous === null ? host.removeAttribute(attr) : host.setAttribute(attr, previous));
-        }
-        style.textContent += `[${attr}="text-background"]::${pseudo} { background: none !important; }`;
-        style.textContent += `[${attr}]::${pseudo} {
-          -webkit-text-fill-color: transparent !important;
-          -webkit-text-stroke-width: 0 !important;
-          text-shadow: none !important;
-        }`;
-      }
-      document.head.append(style);
-      undo.push(() => style.remove());
     }
   }
   if (print) {
@@ -355,10 +420,10 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
     }
   }
 
-  async function capture(mask) {
+  async function capture(mask, inspect = false) {
     const handle = await page.evaluateHandle(prepareReport, { print: printing, phrases, mask, notePattern: note.source });
     try {
-      const pages = printing ? await print(mask === undefined) : await screenPixels(page);
+      const pages = printing ? await print(inspect) : await screenPixels(page);
       return { pages, state: await handle.evaluate(handle => handle.observed) };
     } finally {
       await handle.evaluate(handle => handle.restore());
@@ -367,25 +432,29 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
   }
 
   async function inspectView() {
-    const { pages: original, state } = await capture();
+    const { pages: original, state } = await capture(undefined, true);
     assert.equal(state.rows.length, 2, `${branch} ${medium}: expected one header and one data row`);
     for (const row of state.rows) assert.equal(row.length, expectedVisits.length + 1, `${branch} ${medium}: monthly cells`);
-    async function control(mask) {
-      const result = await capture(mask);
-      assert.deepEqual(result.state, state, `${branch} ${medium}: report content changed between captures`);
-      assert.equal(result.pages.length, original.length, `${branch} ${medium}: page count changed`);
-      return result.pages;
-    }
-
-    async function assertNoPaint(mask, message) {
-      const hidden = await control(mask);
-      original.forEach(({ pixels }, i) => assert.ok(pixels.equals(hidden[i].pixels), `${branch} ${medium}: ${message} ${i + 1}`));
-    }
-    if (printing) await assertNoPaint('notes', 'note painted on PDF page');
-    await assertNoPaint('cell-content', 'generated text changes monthly value on page');
-
-    const readable = await locateReadableGlyphs(original, state.metrics, control);
-    return { state, readable };
+    // Use the same measured text runs as the screen-label check. Require
+    // the substitute layout to reproduce the actual output pixel for pixel.
+    return withRenderedText(page.locator('body'), async model => {
+      const measured = model ? await capture() : { pages: original, state };
+      function samePixels(pages, message) {
+        assert.equal(pages.length, original.length, message);
+        original.forEach(({ pixels }, i) => assert.ok(pixels.equals(pages[i].pixels), message));
+      }
+      if (model) samePixels(measured.pages, `${branch} ${medium}: generated text measurement changed output`);
+      async function control(mask) {
+        const result = await capture(mask);
+        assert.ok(!result.state.changedPrintContent, `${branch}: generated text changed after print measurement`);
+        assert.deepEqual(result.state, measured.state, `${branch} ${medium}: report content changed between captures`);
+        assert.equal(result.pages.length, original.length, `${branch} ${medium}: page count changed`);
+        return result.pages;
+      }
+      if (printing) samePixels(await control('notes'), `${branch}: note painted on PDF page`);
+      const readable = await locateReadableGlyphs(original, measured.state.metrics, control);
+      return { state: measured.state, readable };
+    });
   }
 
   const { state, readable } = await inspectView();
@@ -426,4 +495,4 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
   }
 }
 
-module.exports = { assertReportOutput, scrollForReader };
+module.exports = { assertReportOutput, scrollForReader, withRenderedText };
