@@ -13,7 +13,7 @@ const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
-const { assertReportOutput } = require('./helpers/report-print');
+const { assertReportOutput, scrollForReader } = require('./helpers/report-print');
 const { startServer } = require('./helpers/eval-stub-server');
 const { withRetry } = require('../docs/eval-fixture/server/retry');
 
@@ -494,7 +494,7 @@ test('workshop retry check fails only on the first non-retryable 4xx', () => {
   ]);
 });
 
-async function revealWord({ node, start, end }, alignment) {
+async function revealWord({ node, start, end }) {
   const range = document.createRange();
   range.setStart(node, start);
   range.setEnd(node, end);
@@ -505,32 +505,6 @@ async function revealWord({ node, start, end }, alignment) {
   while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
   if (!parent) return null;
 
-  // scrollIntoView also scrolls overflow:hidden. Move only the axes
-  // a reader can scroll, from the innermost panel to the document.
-  for (let box = parent; box; box = box.parentElement) {
-    const root = box === document.scrollingElement;
-    let style = getComputedStyle(box);
-    if (root && style.overflow === 'visible') {
-      // In an uncontained HTML document the body's overflow applies to the viewport.
-      const body = getComputedStyle(document.body);
-      const uncontained = (elementStyle) => elementStyle.contain === 'none'
-        && elementStyle.contentVisibility === 'visible' && !elementStyle.containerType.includes('size');
-      if (uncontained(style) && uncontained(body) && body.display !== 'none') style = body;
-    }
-    const canScroll = (overflow) => /^(auto|scroll|overlay)$/.test(overflow) || (root && overflow === 'visible');
-    const bounds = box.getBoundingClientRect();
-    const left = root ? 0 : bounds.left + box.clientLeft;
-    const top = root ? 0 : bounds.top + box.clientTop;
-    const rect = range.getBoundingClientRect();
-    const delta = (start, size, edge, available) => alignment === 'center'
-      ? start - edge + (size - available) / 2
-      : Math.min(0, start - edge) + Math.max(0, start + size - edge - available);
-    box.scrollBy({
-      left: canScroll(style.overflowX) ? delta(rect.left, rect.width, left, box.clientWidth) : 0,
-      top: canScroll(style.overflowY) ? delta(rect.top, rect.height, top, box.clientHeight) : 0,
-      behavior: 'instant',
-    });
-  }
   const clip = await new Promise((resolve) => {
     const observer = new IntersectionObserver(([entry]) => {
       observer.disconnect();
@@ -640,7 +614,8 @@ async function everyGlyphPainted({ word, painted, hidden }) {
 }
 
 async function wordIsReadable(page, part, alignment) {
-  const word = await part.evaluate(revealWord, alignment);
+  await part.evaluate(scrollForReader, alignment);
+  const word = await part.evaluate(revealWord);
   if (!word) return false;
   const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
   const painted = await page.screenshot(options);
@@ -810,6 +785,32 @@ test('monthly totals follow their painted column headers on screen and in print'
   }
 });
 
+test('screen readers expose the months and scrolling can reveal each report value', async (t) => {
+  const page = await openFixture(t, report);
+  await page.locator('select').selectOption('솔빛');
+  const check = () => assertReportOutput(page, {
+    branch: '솔빛', expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
+  }, 'screen');
+  const may = page.locator('thead th').filter({ hasText: '5월' });
+  await may.evaluate(node => node.setAttribute('aria-hidden', 'true'));
+  await assert.rejects(check(), /accessible column header "5월"/);
+  await may.evaluate(node => node.removeAttribute('aria-hidden'));
+
+  // The same offscreen table is unreachable with horizontal scrolling
+  // disabled, and reachable when the reader can pan its container.
+  await page.locator('table').evaluate(table => {
+    const panel = document.createElement('div');
+    panel.style.cssText = 'width:180px; overflow:hidden; margin-top:110vh';
+    table.before(panel);
+    panel.append(table);
+    table.style.marginLeft = '110vw';
+  });
+  await assert.rejects(check(), /cannot read .* in the viewport/);
+  await page.locator('table').evaluate(table => { table.parentElement.style.overflowX = 'auto'; });
+  await check();
+  assert.ok(await page.locator('table').evaluate(table => window.scrollY > 0 && table.parentElement.scrollLeft > 0));
+});
+
 test('PDF checks distinguish readable print from extra rows, footnotes and invisible values', async (t) => {
   const page = await openFixture(t, report);
   await page.locator('select').selectOption('솔빛');
@@ -831,6 +832,17 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
   });
   await assert.rejects(check(), /note painted on PDF page/);
   await printStyle.evaluate(style => { style.textContent = style.textContent.replace('10일간 휴관', '운영회의'); });
+  await page.locator('main').evaluate(main => {
+    const summary = document.createElement('p');
+    summary.className = 'summary';
+    summary.textContent = '10일간';
+    main.append(summary);
+  });
+  await printStyle.evaluate(style => {
+    style.textContent = '.summary { filter: grayscale(1); } .summary::after { content: " 휴관"; }';
+  });
+  await assert.rejects(check(), /note painted on PDF page/);
+  await printStyle.evaluate(style => { style.textContent = style.textContent.replace('휴관', '운영'); });
   // Chromium may darken white text in economy mode. Pin the actual printed color.
   const theme = await page.addStyleTag({
     content: '@media print { tbody td:nth-child(3) { color: white; print-color-adjust: exact; } }',

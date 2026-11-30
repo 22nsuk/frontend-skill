@@ -4,6 +4,43 @@ const assert = require('node:assert/strict');
 
 const note = /10일간\s*휴관|분관별\s*월간\s*집계표/;
 
+// Called in Chromium with either a table cell or a text range.
+function scrollForReader(target, alignment) {
+  const range = document.createRange();
+  const element = target instanceof Element ? target : target.node.parentElement;
+  if (target instanceof Element) range.selectNodeContents(target);
+  else {
+    range.setStart(target.node, target.start);
+    range.setEnd(target.node, target.end);
+  }
+  // scrollIntoView also scrolls overflow:hidden. Move only the axes
+  // a reader can scroll, from the innermost panel to the document.
+  for (let box = element; box; box = box.parentElement) {
+    const root = box === document.scrollingElement;
+    let style = getComputedStyle(box);
+    if (root && style.overflow === 'visible') {
+      // In an uncontained HTML document the body's overflow applies to the viewport.
+      const body = getComputedStyle(document.body);
+      const uncontained = (elementStyle) => elementStyle.contain === 'none'
+        && elementStyle.contentVisibility === 'visible' && !elementStyle.containerType.includes('size');
+      if (uncontained(style) && uncontained(body) && body.display !== 'none') style = body;
+    }
+    const canScroll = (overflow) => /^(auto|scroll|overlay)$/.test(overflow) || (root && overflow === 'visible');
+    const bounds = box.getBoundingClientRect();
+    const left = root ? 0 : bounds.left + box.clientLeft;
+    const top = root ? 0 : bounds.top + box.clientTop;
+    const rect = range.getBoundingClientRect();
+    const delta = (start, size, edge, available) => alignment === 'center'
+      ? start - edge + (size - available) / 2
+      : Math.min(0, start - edge) + Math.max(0, start + size - edge - available);
+    box.scrollBy({
+      left: canScroll(style.overflowX) ? delta(rect.left, rect.width, left, box.clientWidth) : 0,
+      top: canScroll(style.overflowY) ? delta(rect.top, rect.height, top, box.clientHeight) : 0,
+      behavior: 'instant',
+    });
+  }
+}
+
 // Observe the screen as it is, or the print layout after the report's own
 // beforeprint handlers. Controls hide text in place for one capture.
 function prepareReport({ print, phrases, mask, notePattern }) {
@@ -11,22 +48,48 @@ function prepareReport({ print, phrases, mask, notePattern }) {
   const undo = [];
   const restore = () => { for (const action of undo.splice(0).reverse()) action(); };
   function prepare() {
-    const letters = [];
-    let text = '';
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node.parentElement.closest('script, style')) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      if (!range.getClientRects().length || getComputedStyle(node.parentElement).visibility !== 'visible') continue;
-      for (const match of node.data.matchAll(/\S/gu)) {
-        letters.push({ node, start: match.index, value: match[0], offset: text.length });
-        text += match[0];
+    // Keep DOM glyphs and generated strings in reading order. The source
+    // of each match tells the control exactly which ink to hide.
+    const parts = [];
+    function pseudo(host, side) {
+      if (mask !== 'notes') return;
+      const style = getComputedStyle(host, '::' + side);
+      const literal = /^"((?:[^"\\]|\\.)*)"/u.exec(style.content);
+      if (literal && style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0) {
+        parts.push({ value: literal[1].replace(/\s+/g, ''), host, side });
       }
     }
-    const inText = (start, end) => letters.filter(letter => letter.offset >= start && letter.offset < end);
+    function visit(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        if (!range.getClientRects().length || getComputedStyle(node.parentElement).visibility !== 'visible') return;
+        for (const match of node.data.matchAll(/\S/gu)) {
+          parts.push({ node, start: match.index, value: match[0] });
+        }
+      } else if (node instanceof Element && !node.matches('script, style')) {
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.opacity === '0') return;
+        pseudo(node, 'before');
+        for (const child of node.childNodes) visit(child);
+        pseudo(node, 'after');
+      }
+    }
+    visit(document.body);
+    function matches(sources, pattern) {
+      let text = '';
+      const starts = sources.map(source => {
+        const start = text.length;
+        text += source.value;
+        return start;
+      });
+      return [...text.matchAll(pattern)].map(({ index, 0: value }) =>
+        sources.filter((source, i) => starts[i] < index + value.length && starts[i] + source.value.length > index));
+    }
+    const letters = parts.filter(part => part.node);
     const requirements = [];
     const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    const cells = [...document.querySelectorAll('table th, table td')];
     const rows = [...document.querySelectorAll('table tr')].filter(visible)
       .map(row => [...row.cells].filter(visible).map(cell => {
         const value = cell.innerText.trim();
@@ -34,17 +97,13 @@ function prepareReport({ print, phrases, mask, notePattern }) {
         requirements.push({ label: value, occurrences: [glyphs] });
         const range = document.createRange();
         range.selectNodeContents(cell);
-        const { left, right } = cell.getBoundingClientRect();
+        const { left, right, top } = cell.getBoundingClientRect();
         const rect = range.getBoundingClientRect();
-        return { text: value, glyphs, left, right, textCenter: (rect.left + rect.right) / 2 };
+        return { text: value, glyphs, index: cells.indexOf(cell), left, right, top, textCenter: (rect.left + rect.right) / 2 };
       }));
     for (const phrase of phrases) {
       const compact = phrase.replace(/\s+/g, '');
-      const occurrences = [];
-      for (let i = text.indexOf(compact); i >= 0; i = text.indexOf(compact, i + compact.length)) {
-        occurrences.push(inText(i, i + compact.length));
-      }
-      requirements.push({ label: phrase, occurrences });
+      requirements.push({ label: phrase, occurrences: matches(letters, new RegExp(RegExp.escape(compact), 'g')) });
     }
     const required = new Set(requirements.flatMap(({ occurrences }) => occurrences.flat()));
     const glyphs = letters.filter(letter => required.has(letter));
@@ -64,9 +123,9 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     })));
     if (mask === undefined) return;
 
-    const notes = new RegExp(notePattern, 'g');
+    const noteSources = mask === 'notes' ? matches(parts, new RegExp(notePattern, 'g')).flat() : [];
     const hidden = mask === 'notes'
-      ? [...text.matchAll(notes)].flatMap(match => inText(match.index, match.index + match[0].length))
+      ? noteSources.filter(source => source.node)
       : glyphs.filter(glyph => mask === 'all' || (typeof mask === 'number' && (glyph.id & mask) !== 0));
     // Highlight ranges leave text nodes, shaping and table geometry intact.
     // Splitting text nodes here can shift unrelated ink between captures.
@@ -89,8 +148,8 @@ function prepareReport({ print, phrases, mask, notePattern }) {
         const attr = `data-fixture-mask-${pseudo}`;
         let hosts = ':is(th, td, th *, td *)';
         if (mask === 'notes') {
-          for (const host of document.querySelectorAll('body, body *')) {
-            if (!getComputedStyle(host, '::' + pseudo).content.match(notes)) continue;
+          for (const { host, side } of noteSources) {
+            if (side !== pseudo) continue;
             host.setAttribute(attr, '');
             undo.push(() => host.removeAttribute(attr));
           }
@@ -218,7 +277,7 @@ function assertReportTable([headers, values], ink, branch, expectedVisits, mediu
 
 // Decode Chromium's screenshot with the browser's own PNG decoder.
 async function screenPixels(page) {
-  const png = await page.screenshot({ fullPage: true, scale: 'css', animations: 'disabled' });
+  const png = await page.screenshot({ scale: 'css', animations: 'disabled' });
   const { width, rgba } = await page.evaluate(async encoded => {
     const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(encoded)], { type: 'image/png' }));
     const { width, height } = image;
@@ -275,24 +334,59 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
     }
   }
 
-  const { pages: original, state } = await capture();
-  assert.equal(state.rows.length, 2, `${branch} ${medium}: expected one header and one data row`);
-  for (const row of state.rows) assert.equal(row.length, expectedVisits.length + 1, `${branch} ${medium}: monthly cells`);
-  async function control(mask) {
-    const result = await capture(mask);
-    assert.deepEqual(result.state, state, `${branch} ${medium}: report content changed between captures`);
-    assert.equal(result.pages.length, original.length, `${branch} ${medium}: page count changed`);
-    return result.pages;
+  async function inspectView() {
+    const { pages: original, state } = await capture();
+    assert.equal(state.rows.length, 2, `${branch} ${medium}: expected one header and one data row`);
+    for (const row of state.rows) assert.equal(row.length, expectedVisits.length + 1, `${branch} ${medium}: monthly cells`);
+    async function control(mask) {
+      const result = await capture(mask);
+      assert.deepEqual(result.state, state, `${branch} ${medium}: report content changed between captures`);
+      assert.equal(result.pages.length, original.length, `${branch} ${medium}: page count changed`);
+      return result.pages;
+    }
+
+    async function assertNoPaint(mask, message) {
+      const hidden = await control(mask);
+      original.forEach(({ pixels }, i) => assert.ok(pixels.equals(hidden[i].pixels), `${branch} ${medium}: ${message} ${i + 1}`));
+    }
+    if (printing) await assertNoPaint('notes', 'note painted on PDF page');
+    await assertNoPaint('cell-content', 'generated text changes monthly value on page');
+
+    const readable = await locateReadableGlyphs(original, state.metrics, control);
+    return { state, readable };
   }
 
-  async function assertNoPaint(mask, message) {
-    const hidden = await control(mask);
-    original.forEach(({ pixels }, i) => assert.ok(pixels.equals(hidden[i].pixels), `${branch} ${medium}: ${message} ${i + 1}`));
+  if (!printing) {
+    const table = page.locator('table');
+    for (const name of ['분관', ...expectedVisits.map(([month]) => month)]) {
+      assert.equal(await table.getByRole('columnheader', { name, exact: true }).count(), 1,
+        `${branch}: accessible column header "${name}"`);
+    }
   }
-  if (printing) await assertNoPaint('notes', 'note painted on PDF page');
-  await assertNoPaint('cell-content', 'generated text changes monthly value on page');
+  const { state, readable } = await inspectView();
+  if (!printing) {
+    const cells = state.rows.flat();
+    for (const target of cells) {
+      if (target.glyphs.every(({ id }) => readable.has(id))) continue;
+      await page.locator('table th, table td').nth(target.index).evaluate(scrollForReader, 'center');
+      const view = await inspectView();
+      assert.ok(target.glyphs.every(({ id }) => view.readable.has(id)),
+        `${branch}: cannot read "${target.text}" in the viewport after scrolling`);
 
-  const readable = await locateReadableGlyphs(original, state.metrics, control);
+      // Associate cells seen in different viewports using the layout in the
+      // first capture. The ink itself must come from a reachable viewport.
+      for (const [i, cell] of view.state.rows.flat().entries()) {
+        if (!cell.glyphs.every(({ id }) => view.readable.has(id))) continue;
+        const dx = cells[i].left - cell.left;
+        const dy = cells[i].top - cell.top;
+        for (const { id } of cell.glyphs) {
+          const ink = view.readable.get(id);
+          readable.set(id, { pageIndex: 0, left: ink.left + dx, right: ink.right + dx,
+            top: ink.top + dy, bottom: ink.bottom + dy });
+        }
+      }
+    }
+  }
   for (const { label, occurrences } of state.requirements) {
     assert.ok(occurrences.some(ids => ids.length && ids.every(id => readable.has(id))),
       `${branch}: missing or unreadable ${medium} text "${label}"`);
@@ -300,4 +394,4 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
   assertReportTable(state.rows, readable, branch, expectedVisits, medium);
 }
 
-module.exports = { assertReportOutput };
+module.exports = { assertReportOutput, scrollForReader };
