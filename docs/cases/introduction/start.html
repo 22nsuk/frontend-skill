@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frontend Skill — 설치와 첫 요청</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #20252c; background: #fff; }
+    * { box-sizing: border-box; }
+    body { max-width: 48rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; line-height: 1.7; }
+    h1 { font-size: clamp(1.6rem, 5vw, 2rem); line-height: 1.3; }
+    h2 { margin-top: 2.5rem; font-size: 1.25rem; }
+    p, li, dd { word-break: keep-all; overflow-wrap: anywhere; }
+    details { padding: .75rem 0; border-block-end: 1px solid #b0b8c3; }
+    summary { cursor: pointer; padding: .4rem 0; font-weight: 700; }
+    dt { margin-top: .7rem; font-weight: 600; }
+    dd { margin: .15rem 0 1rem; }
+    code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+    pre { padding: 1rem; background: #f1f4f7; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .95rem; line-height: 1.7; }
+    .note { color: #465365; }
+    :focus-visible { outline: 3px solid #175f93; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>Frontend Skill</p>
+    <h1>설치 경로를 확인하고 첫 요청을 준비하세요</h1>
+    <p>사용하는 도구의 안내를 펼쳐 설치할 범위와 호출 표기를 확인하세요. 이 페이지는 안내이며 설치나 AI 실행을 대신하지 않습니다.</p>
+
+    <h2>도구별 설치·호출</h2>
+    <p>Codex와 Claude Code에는 저장소의 <code>skills/frontend-skill/</code> 폴더 전체를 복사합니다. Mixdog에는 <code>packages/frontend-skill-mixdog.zip</code>을 사용합니다.</p>
+
+    <details>
+      <summary>Codex CLI / IDE</summary>
+      <dl>
+        <dt>프로젝트에서 사용</dt><dd><code>&lt;프로젝트&gt;/.agents/skills/frontend-skill/</code></dd>
+        <dt>사용자 전체에서 사용</dt><dd><code>~/.agents/skills/frontend-skill/</code></dd>
+        <dt>새 세션에서 확인</dt><dd><code>/skills</code> 목록에서 찾습니다.</dd>
+        <dt>호출 표기</dt><dd><code>$frontend-skill</code></dd>
+      </dl>
+      <p>두 설치 경로 중 적용할 범위 하나를 선택하세요.</p>
+    </details>
+    <details>
+      <summary>Claude Code</summary>
+      <dl>
+        <dt>프로젝트에서 사용</dt><dd><code>&lt;프로젝트&gt;/.claude/skills/frontend-skill/</code></dd>
+        <dt>사용자 전체에서 사용</dt><dd><code>~/.claude/skills/frontend-skill/</code></dd>
+        <dt>새 세션에서 확인</dt><dd><code>/</code> 메뉴에서 찾습니다.</dd>
+        <dt>호출 표기</dt><dd><code>/frontend-skill</code></dd>
+      </dl>
+      <p>두 설치 경로 중 적용할 범위 하나를 선택하세요.</p>
+    </details>
+    <details>
+      <summary>Mixdog</summary>
+      <dl>
+        <dt>사용 중인 데이터 폴더</dt><dd><code>&lt;Mixdog 데이터 폴더&gt;/skills/frontend-skill/</code></dd>
+        <dt>기본 데이터 위치를 사용하는 경우</dt><dd><code>~/.mixdog/data/skills/frontend-skill/</code></dd>
+        <dt>새 대화에서 확인</dt><dd>아래 호출 표기로 요청하고 스킬 로드 기록을 확인합니다.</dd>
+        <dt>호출 표기</dt><dd><code>$frontend-skill</code></dd>
+      </dl>
+      <p>ZIP을 데이터 폴더의 <code>skills/</code> 안에 풉니다. ZIP에는 이미 <code>frontend-skill/</code> 폴더가 있습니다.</p>
+    </details>
+
+    <p class="note"><code>~</code>는 사용자 홈입니다. 경로의 <code>&lt;프로젝트&gt;</code>와 <code>&lt;Mixdog 데이터 폴더&gt;</code>를 자신의 위치로 바꾸세요. 설치한 <code>frontend-skill/</code> 바로 아래에 <code>SKILL.md</code>, <code>references/</code>, <code>agents/</code>가 있어야 합니다. 상위 <code>skills/</code> 폴더가 없으면 먼저 만드세요.</p>
+    <p class="note">기존 동명 스킬이 있으면 덮어쓰기 전에 내용을 비교하세요. 저장소 복제만으로 설치되지는 않으며 별도 플러그인 설치는 필요하지 않습니다.</p>
+
+    <h2>첫 요청 예시</h2>
+    <p>대상 화면과 자료를 준비하고, 사용하는 도구의 호출 표기를 아래 문장 앞에 붙이세요. 문장은 직접 선택해 복사할 수 있습니다.</p>
+    <pre><code>제공한 자료로 처음 방문한 사람이 서비스 범위와 이용 조건을 이해하고 다음 행동으로 이어질 수 있는 소개 페이지를 만들어줘. 자료에 있는 사실·조건·출처와 브랜드를 유지하고, 근거가 없는 성과나 후기는 추가하지 마.</code></pre>
+    <p>예를 들어 Claude Code에서는 <code>/frontend-skill 제공한 자료로…</code>로 시작합니다. 일상적인 요청은 스킬 이름을 생략해도 됩니다. 자동 선택 여부는 실제 도구의 기록에서 확인하세요.</p>
+    <p class="note">Frontend Skill은 초안입니다. 호스트별 자동 선택률, 생성 품질, 시간·토큰 절감 효과는 아직 비교 검증하지 않았습니다.</p>
+  </main>
+</body>
+</html>
