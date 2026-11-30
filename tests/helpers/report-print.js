@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { assertReportTable } = require('./report-table');
 
 const note = /10일간\s*휴관|분관별\s*월간\s*집계표/;
 
@@ -171,24 +172,28 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     }
     const requirements = [];
     const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-    const cells = [...document.querySelectorAll('table th, table td')];
-    const rows = [...document.querySelectorAll('table tr')].filter(visible)
-      .map(row => [...row.cells].filter(visible).map(cell => {
-        const value = cell.innerText.trim();
-        const glyphs = letters.filter(letter => cell.contains(letter.node));
-        requirements.push({ label: value, occurrences: [glyphs] });
-        const { left, right, top } = cell.getBoundingClientRect();
-        // A range over the cell includes block wrappers. Only the text runs
-        // correspond to the ink used to align the printed page with CSS.
-        const range = document.createRange();
-        const bounds = glyphs.map(({ node, start, value }) => {
-          range.setStart(node, start);
-          range.setEnd(node, start + value.length);
-          return range.getBoundingClientRect();
-        });
-        const textCenter = (Math.min(...bounds.map(r => r.left)) + Math.max(...bounds.map(r => r.right))) / 2;
-        return { text: value, glyphs, index: cells.indexOf(cell), left, right, top, textCenter };
-      }));
+    const elements = [...document.querySelectorAll('table :is(caption, th, td)')];
+    function measureCell(cell) {
+      const value = cell.innerText.trim();
+      const glyphs = letters.filter(letter => cell.contains(letter.node));
+      requirements.push({ label: value, occurrences: [glyphs] });
+      const { left, right, top, bottom } = cell.getBoundingClientRect();
+      // A range over the cell includes block wrappers. Only the text runs
+      // correspond to the ink used to align the printed page with CSS.
+      const range = document.createRange();
+      const bounds = glyphs.map(({ node, start, value }) => {
+        range.setStart(node, start);
+        range.setEnd(node, start + value.length);
+        return range.getBoundingClientRect();
+      });
+      const textCenter = (Math.min(...bounds.map(r => r.left)) + Math.max(...bounds.map(r => r.right))) / 2;
+      const textMiddle = (Math.min(...bounds.map(r => r.top)) + Math.max(...bounds.map(r => r.bottom))) / 2;
+      return { text: value, glyphs, index: elements.indexOf(cell), left, right, top, bottom, textCenter, textMiddle };
+    }
+    const tables = [...document.querySelectorAll('table')].filter(visible);
+    const table = tables[0];
+    const caption = table?.caption && visible(table.caption) ? measureCell(table.caption) : null;
+    const rows = Array.from(table?.rows ?? []).filter(visible).map(row => [...row.cells].filter(visible).map(measureCell));
     for (const phrase of phrases) {
       const compact = phrase.replace(/\s+/g, '');
       requirements.push({ label: phrase, occurrences: matches(letters, new RegExp(RegExp.escape(compact), 'g')) });
@@ -206,9 +211,12 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     observed.requirements = requirements.map(({ label, occurrences }) => ({
       label, occurrences: occurrences.map(group => group.map(glyph => glyph.id)),
     }));
-    observed.rows = rows.map(row => row.map(({ glyphs, ...cell }) => ({
+    const describe = ({ glyphs, ...cell }) => ({
       ...cell, glyphs: glyphs.map(({ id, value }) => ({ id, value })),
-    })));
+    });
+    observed.tableCount = tables.length;
+    observed.caption = caption && describe(caption);
+    observed.rows = rows.map(row => row.map(describe));
     if (mask === undefined) return;
 
     function hideRun(node, start, end) {
@@ -341,37 +349,6 @@ async function locateReadableGlyphs(original, metrics, control) {
   return readable;
 }
 
-function assertReportTable([headers, values], ink, branch, expectedVisits, medium) {
-  const label = `${branch} ${medium}`;
-  function locate(cell) {
-    const glyphs = cell.glyphs.map(({ id, value }) => ({ ...ink.get(id), value }));
-    const { pageIndex } = glyphs[0];
-    assert.ok(glyphs.every(glyph => glyph.pageIndex === pageIndex), `${label}: split cell "${cell.text}"`);
-    const left = Math.min(...glyphs.map(glyph => glyph.left));
-    const right = Math.max(...glyphs.map(glyph => glyph.right));
-    const text = glyphs.sort((a, b) => a.left - b.left).map(glyph => glyph.value).join('');
-    return { ...cell, text, pageIndex, inkLeft: left, inkRight: right, x: (left + right) / 2,
-      top: Math.min(...glyphs.map(glyph => glyph.top)), bottom: Math.max(...glyphs.map(glyph => glyph.bottom)) };
-  }
-  const columns = headers.map(locate).sort((a, b) => a.x - b.x);
-  const numbers = values.map(locate);
-  // Chromium can shrink the table to fit A4. Two painted header positions
-  // give the scale from CSS widths to pixels on the actual output.
-  const first = columns[0];
-  const last = columns.at(-1);
-  const scale = (last.x - first.x) / (last.textCenter - first.textCenter);
-  const pairs = columns.map(column => {
-    const left = column.x + (column.left - column.textCenter) * scale;
-    const right = column.x + (column.right - column.textCenter) * scale;
-    const below = numbers.filter(cell => cell.pageIndex === column.pageIndex && cell.top > column.bottom
-      && cell.inkLeft >= Math.floor(left) && cell.inkRight <= Math.ceil(right));
-    assert.equal(below.length, 1, `${label}: expected one value under "${column.text}"`);
-    return [column.text, below[0].text.replace(/,/g, '')];
-  });
-  assert.deepEqual(pairs.sort(), [['분관', branch], ...expectedVisits].sort(), `${label}: monthly visits from CSV`);
-  return columns;
-}
-
 // Decode Chromium's screenshot with the browser's own PNG decoder.
 async function screenPixels(page) {
   const png = await page.screenshot({ scale: 'css', animations: 'disabled' });
@@ -387,7 +364,12 @@ async function screenPixels(page) {
   return [{ width, pixels: Buffer.from(rgba, 'base64') }];
 }
 
-async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phrases = [] }, medium) {
+async function assertReportOutput(page, { expectedVisits, phrases }, medium) {
+  const branches = new Set(expectedVisits.map(visit => visit.branch));
+  const branch = [...branches].join('·');
+  const months = new Set(expectedVisits.map(visit => visit.month));
+  const sourceUrl = new URL('visits.csv', page.url());
+  const elements = page.locator('table :is(caption, th, td)');
   const printing = medium === 'PDF';
   async function print(inspect) {
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -433,8 +415,10 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
 
   async function inspectView() {
     const { pages: original, state } = await capture(undefined, true);
-    assert.equal(state.rows.length, 2, `${branch} ${medium}: expected one header and one data row`);
-    for (const row of state.rows) assert.equal(row.length, expectedVisits.length + 1, `${branch} ${medium}: monthly cells`);
+    assert.equal(state.tableCount, 1, `${branch} ${medium}: expected one report table`);
+    assert.ok(state.caption, `${branch} ${medium}: missing table caption with visit unit`);
+    assert.equal(state.rows.length, 1 + branches.size, `${branch} ${medium}: visible report row count`);
+    for (const row of state.rows) assert.equal(row.length, months.size + 1, `${branch} ${medium}: monthly cells`);
     // Use the same measured text runs as the screen-label check. Require
     // the substitute layout to reproduce the actual output pixel for pixel.
     return withRenderedText(page.locator('body'), async model => {
@@ -459,17 +443,17 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
 
   const { state, readable } = await inspectView();
   if (!printing) {
-    const cells = state.rows.flat();
+    const cells = [state.caption, ...state.rows.flat()];
     for (const target of cells) {
       if (target.glyphs.every(({ id }) => readable.has(id))) continue;
-      await page.locator('table th, table td').nth(target.index).evaluate(scrollForReader, 'center');
+      await elements.nth(target.index).evaluate(scrollForReader, 'center');
       const view = await inspectView();
       assert.ok(target.glyphs.every(({ id }) => view.readable.has(id)),
         `${branch}: cannot read "${target.text}" in the viewport after scrolling`);
 
       // Associate cells seen in different viewports using the layout in the
       // first capture. The ink itself must come from a reachable viewport.
-      for (const [i, cell] of view.state.rows.flat().entries()) {
+      for (const [i, cell] of [view.state.caption, ...view.state.rows.flat()].entries()) {
         if (!cell.glyphs.every(({ id }) => view.readable.has(id))) continue;
         const dx = cells[i].left - cell.left;
         const dy = cells[i].top - cell.top;
@@ -485,12 +469,11 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
     assert.ok(occurrences.some(ids => ids.length && ids.every(id => readable.has(id))),
       `${branch}: missing or unreadable ${medium} text "${label}"`);
   }
-  const columns = assertReportTable(state.rows, readable, branch, expectedVisits, medium);
+  const columns = assertReportTable(state, readable, expectedVisits, `${branch} ${medium}`);
   if (!printing) {
-    const cells = page.locator('table th, table td');
     for (const { index, text } of columns) {
       const namedHeader = page.getByRole('columnheader', { name: text, exact: true });
-      assert.equal(await cells.nth(index).and(namedHeader).count(), 1, `${branch}: accessible column header "${text}"`);
+      assert.equal(await elements.nth(index).and(namedHeader).count(), 1, `${branch}: accessible column header "${text}"`);
     }
   }
 }

@@ -78,6 +78,28 @@ fn hash_file(path: &Path, buffer: &mut [u8]) -> io::Result<Kind> {
     })
 }
 
+fn is_root_git_entry(root: &Path, name: &str) -> io::Result<bool> {
+    if name == ".git" {
+        return Ok(true);
+    }
+    if !name.eq_ignore_ascii_case(".git") {
+        return Ok(false);
+    }
+    match fs::symlink_metadata(root.join(".git")) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+        Ok(_) => {}
+    }
+    // The lookup succeeded. If the directory lists a literal ".git" as well,
+    // this is a separate entry even when both names link to the same file.
+    for sibling in fs::read_dir(root)? {
+        if sibling?.file_name() == ".git" {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn walk(root: &Path) -> io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     let mut buffer = vec![0; 1 << 20];
@@ -93,7 +115,7 @@ fn walk(root: &Path) -> io::Result<Vec<Entry>> {
                     format!("Non-Unicode filename in {}", dir.display()),
                 )
             })?;
-            if prefix.is_empty() && name == ".git" {
+            if prefix.is_empty() && is_root_git_entry(root, name).map_err(at(name))? {
                 continue;
             }
             let path = child.path();

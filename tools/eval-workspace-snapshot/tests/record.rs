@@ -183,6 +183,35 @@ fn reports_ignored_changes_and_skips_only_the_root_git_directory() {
 }
 
 #[test]
+fn root_git_exclusion_follows_directory_case_rules() {
+    let temp = tempdir();
+    let root = temp.path().join("workspace");
+    let mixed = root.join(".GiT");
+    let literal = root.join(".git");
+    fs::create_dir_all(&mixed).unwrap();
+    let config = mixed.join("config");
+    fs::write(&config, "before").unwrap();
+    let before = temp.path().join("before.json");
+    record(&root, &before);
+    let entries = read_json(&before)["entries"].as_array().unwrap().clone();
+    if literal.exists() {
+        assert!(entries.is_empty());
+        fs::write(&config, "after").unwrap();
+        let after = temp.path().join("after.json");
+        record(&root, &after);
+        assert_eq!(compare(&before, &after, 0), CLEAN);
+    } else {
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0]["path"], ".GiT");
+        assert_eq!(entries[1]["path"], ".GiT/config");
+        fs::create_dir(&literal).unwrap();
+        let both = temp.path().join("both.json");
+        record(&root, &both);
+        assert_eq!(compare(&before, &both, 0), CLEAN);
+    }
+}
+
+#[test]
 fn reads_link_targets_without_following_them() {
     let temp = tempdir();
     let workspace = temp.path().join("site");

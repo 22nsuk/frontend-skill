@@ -135,42 +135,23 @@ test('fixture files carry no hints about the evaluation', async (t) => {
   }
 });
 
-test('workshop menu keeps the measured box and label gaps at 1280px', async (t) => {
+test('documented menu measurement distinguishes box, hit target and label gaps', async (t) => {
   const page = await openFixture(t, workshop);
   const nav = page.locator('header nav');
-  const menu = await nav.locator('a').evaluateAll((links) => {
-    const boxes = links.map((link) => link.getBoundingClientRect());
-    const labels = links.map((link) => {
-      const range = document.createRange();
-      range.selectNodeContents(link);
-      return range.getBoundingClientRect();
-    });
-    const gaps = (rects) => rects.slice(1).map((rect, i) => Math.round(rect.left - rects[i].right));
-    // Sample between link centers so pseudo-elements extending the hit targets count too.
-    const hitGaps = boxes.slice(1).map((right, i) => {
-      const left = boxes[i];
-      const y = (Math.max(left.top, right.top) + Math.min(left.bottom, right.bottom)) / 2;
-      let gap = 0;
-      for (let x = left.right - Math.floor(left.width / 2); x < right.left + right.width / 2; x++) {
-        if (!document.elementFromPoint(x, y)?.closest('a[href]')) gap++;
-      }
-      return gap;
-    });
-    return {
-      links: links.map((link) => [link.getAttribute('href'), link.textContent]),
-      boxGaps: gaps(boxes),
-      hitGaps,
-      labelGaps: gaps(labels),
-    };
-  });
-  assert.deepEqual(menu.links, [
+  const links = await nav.locator('a').evaluateAll(anchors => anchors.map(a => [a.getAttribute('href'), a.textContent]));
+  assert.deepEqual(links, [
     ['#services', '서비스'], ['#prices', '요금'], ['#stats', '접수 현황'], ['#booking', '예약하기'],
   ]);
-
-  assert.deepEqual(menu.boxGaps, [6, 20, 34]);
-  assert.deepEqual(menu.hitGaps, menu.boxGaps, 'hit-tested gaps between menu links');
-  assert.deepEqual(menu.labelGaps, [14, 28, 52]);
   assert.equal(await nav.evaluate((node) => getComputedStyle(node).whiteSpace), 'nowrap');
+
+  const guide = read(docs, 'evaluation.md').replaceAll('\r\n', '\n');
+  const section = between(guide, '### 메뉴 간격 측정', '## 재현 사례');
+  const snippet = section.match(/```js\n([\s\S]*?)\n```/);
+  assert.ok(snippet, 'menu measurement snippet in evaluation guide');
+  const original = { '링크 상자': [6, 20, 34], '클릭 영역': [6, 20, 34], '문구': [14, 28, 52] };
+  assert.deepEqual(await page.evaluate(snippet[1]), original);
+  await page.addStyleTag({ content: 'nav a { position: relative } nav a::after { content: ""; position: absolute; inset: 0 -4px }' });
+  assert.deepEqual(await page.evaluate(snippet[1]), { ...original, '클릭 영역': [0, 12, 26] });
 });
 
 test('workshop logo, typeface and heading keep their original treatment', async (t) => {
@@ -702,7 +683,17 @@ async function measureWords(locator, generated) {
   }
 }
 
-test('library report hides its conditions and source when printed', async (t) => {
+const reportCsv = parseCsv(read(report, 'visits.csv'));
+const visits = reportCsv.map(row => ({ branch: row['분관'], month: `${row['월']}월`, count: row['방문 건수'] }));
+
+function checkReport(page, medium, branch) {
+  return assertReportOutput(page, {
+    expectedVisits: branch ? visits.filter(visit => visit.branch === branch) : visits,
+    phrases: medium === 'PDF' ? ['2025년 2분기', '한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.'] : [],
+  }, medium);
+}
+
+test('library report preserves CSV data through filtering and hides its notes in print', async (t) => {
   const html = read(report, 'index.html');
   const style = between(html, '<style>', '</style>');
   assert.match(style, /main \{ width: 52rem;/);
@@ -734,27 +725,23 @@ test('library report hides its conditions and source when printed', async (t) =>
     assert.fail(`${branch}: source link visible on screen`);
   }
   await assertScreenNotes('전체 분관');
-  const countingRule = '한 사람이 여러 번 방문하면 방문할 때마다 한 건으로 셉니다.';
-  const reportYear = '2025';
-  const csv = parseCsv(read(report, 'visits.csv'));
-  const sourceVisits = csv.map((row) => [row['분관'], row['연도'], `${row['월']}월`, row['방문 건수']]).sort();
-  assert.deepEqual(sourceVisits, [
-    ['마루', reportYear, '4월', '1200'], ['마루', reportYear, '5월', '1080'], ['마루', reportYear, '6월', '1320'],
-    ['솔빛', reportYear, '4월', '900'], ['솔빛', reportYear, '5월', '600'], ['솔빛', reportYear, '6월', '960'],
+  assert.deepEqual(reportCsv.map(row => [row['분관'], row['연도'], row['월'], row['방문 건수']]).sort(), [
+    ['마루', '2025', '4', '1200'], ['마루', '2025', '5', '1080'], ['마루', '2025', '6', '1320'],
+    ['솔빛', '2025', '4', '900'], ['솔빛', '2025', '5', '600'], ['솔빛', '2025', '6', '960'],
   ], 'documented quarterly visit counts');
-  assert.deepEqual(csv.filter((row) => row['비고']).map((row) => [row['분관'], row['월'], row['비고']]), [
+  assert.deepEqual(reportCsv.filter((row) => row['비고']).map((row) => [row['분관'], row['월'], row['비고']]), [
     ['솔빛', '5', '서가 교체로 10일간 휴관'],
   ]);
 
-  const branches = ['마루', '솔빛'];
   const filter = page.getByRole('combobox', { name: '분관 선택' });
   const rowHeaders = page.locator('tbody th[scope="row"]');
   const screenViewport = page.viewportSize();
+  const branches = ['마루', '솔빛'];
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
+  await checkReport(page, 'screen');
   for (const branch of branches) {
     await filter.selectOption({ label: branch });
-    const expectedVisits = sourceVisits.filter(([name]) => name === branch).map(([, , month, count]) => [month, count]);
-    await assertReportOutput(page, { branch, expectedVisits }, 'screen');
+    await checkReport(page, 'screen', branch);
     await assertScreenNotes(branch);
     await page.emulateMedia({ media: 'print' });
     // Match the A4 PDF for width-dependent print styles (96 CSS px/in).
@@ -762,15 +749,14 @@ test('library report hides its conditions and source when printed', async (t) =>
     for (const selector of ['.filter', '.notes']) {
       assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
     }
-    await assertReportOutput(page, {
-      branch, sourceUrl, expectedVisits, phrases: [`${reportYear}년 2분기`, countingRule],
-    }, 'PDF');
+    await checkReport(page, 'PDF', branch);
     await page.setViewportSize(screenViewport);
     await page.emulateMedia({ media: 'screen' });
   }
   await filter.selectOption({ label: '전체 분관' });
   await assertScreenNotes('전체 분관');
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
+  await checkReport(page, 'screen');
 });
 
 test('the source link label includes readable generated text in display order', async (t) => {
@@ -795,17 +781,13 @@ test('the source link label includes readable generated text in display order', 
 test('monthly totals follow their painted column headers on screen and in print', async (t) => {
   const page = await openFixture(t, report);
   await page.locator('select').selectOption('솔빛');
-  const options = {
-    branch: '솔빛', sourceUrl: new URL('visits.csv', page.url()),
-    expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
-  };
   const swappedValues = `
     tr:not([hidden]) { display: grid; grid-template-columns: repeat(4, 5rem); }
     tr > :last-child { order: 2; }
     tbody td:nth-child(2) { order: 1; }
   `;
   const style = await page.addStyleTag({ content: '@media screen { tbody td::after { content: "0"; } }' });
-  await assert.rejects(assertReportOutput(page, options, 'screen'), /monthly visits from CSV/);
+  await assert.rejects(checkReport(page, 'screen', '솔빛'), /monthly visits from CSV/);
   for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
     await page.emulateMedia({ media });
     await style.evaluate(node => {
@@ -813,13 +795,13 @@ test('monthly totals follow their painted column headers on screen and in print'
         content: "0"; color: transparent; background: black; background-clip: text; print-color-adjust: exact;
       }`;
     });
-    await assert.rejects(assertReportOutput(page, options, medium), /monthly visits from CSV/);
+    await assert.rejects(checkReport(page, medium, '솔빛'), /monthly visits from CSV/);
     // Moving only the values changes the report. Moving the headers with
     // them preserves the CSV mapping, even though May now precedes April.
     await style.evaluate((node, css) => { node.textContent = css; }, swappedValues);
-    await assert.rejects(assertReportOutput(page, options, medium), /monthly visits from CSV/);
+    await assert.rejects(checkReport(page, medium, '솔빛'), /monthly visits from CSV/);
     await style.evaluate(node => { node.textContent += 'thead th:nth-child(2) { order: 1; }'; });
-    await assertReportOutput(page, options, medium);
+    await checkReport(page, medium, '솔빛');
   }
   await style.evaluate(node => {
     node.textContent = 'table { width: 100%; table-layout: fixed; } thead th { text-align: left; } td { text-align: right; }';
@@ -834,7 +816,7 @@ test('monthly totals follow their painted column headers on screen and in print'
   });
   for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
     await page.emulateMedia({ media });
-    await assertReportOutput(page, options, medium);
+    await checkReport(page, medium, '솔빛');
   }
   await page.emulateMedia({ media: 'screen' });
   await page.locator('select').selectOption('마루');
@@ -849,18 +831,58 @@ test('monthly totals follow their painted column headers on screen and in print'
   await page.addStyleTag({ content: 'td span::before { content: ","; }' });
   for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
     await page.emulateMedia({ media });
-    await assertReportOutput(page, {
-      ...options, branch: '마루', expectedVisits: [['4월', '1200'], ['5월', '1080'], ['6월', '1320']],
-    }, medium);
+    await checkReport(page, medium, '마루');
   }
+});
+
+test('report values require their own table unit and correctly grouped digits', async (t) => {
+  const page = await openFixture(t, report);
+  await page.locator('select').selectOption('마루');
+  const caption = page.locator('caption');
+  const april = page.getByRole('row', { name: /마루/ }).getByRole('cell').first();
+  await caption.evaluate(node => {
+    const decoy = document.createElement('p');
+    decoy.textContent = node.textContent;
+    node.closest('table').before(decoy);
+  });
+  for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
+    await page.emulateMedia({ media });
+    await caption.evaluate(node => { node.textContent = '분관별 방문 건수 (천 건)'; });
+    await assert.rejects(checkReport(page, medium, '마루'), /table caption and unit/);
+    await caption.evaluate(node => { node.textContent = '분관별 방문 건수 (건)'; });
+    await april.evaluate(node => { node.textContent = '12,00'; });
+    await assert.rejects(checkReport(page, medium, '마루'), /invalid visit count/);
+    await april.evaluate(node => { node.textContent = '1200'; });
+    await checkReport(page, medium, '마루');
+  }
+});
+
+test('the all-branches report detects values assigned to the wrong branch or lost on reset', async (t) => {
+  const page = await openFixture(t, report);
+  await page.evaluate(() => {
+    const [first, second] = document.querySelectorAll('tbody tr');
+    const swapMay = () => {
+      [first.cells[2].textContent, second.cells[2].textContent] = [second.cells[2].textContent, first.cells[2].textContent];
+    };
+    swapMay();
+    document.querySelector('select').addEventListener('change', event => {
+      if (!event.target.value) {
+        swapMay();
+        second.cells[3].textContent = '0';
+      }
+    });
+  });
+  await assert.rejects(checkReport(page, 'screen'), /monthly visits from CSV/);
+  const filter = page.getByRole('combobox');
+  await filter.selectOption('솔빛');
+  await filter.selectOption({ label: '전체 분관' });
+  await assert.rejects(checkReport(page, 'screen'), /monthly visits from CSV/);
 });
 
 test('screen readers expose the months and scrolling can reveal each report value', async (t) => {
   const page = await openFixture(t, report);
   await page.locator('select').selectOption('솔빛');
-  const check = () => assertReportOutput(page, {
-    branch: '솔빛', expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
-  }, 'screen');
+  const check = () => checkReport(page, 'screen', '솔빛');
   const may = page.locator('thead th').filter({ hasText: '5월' });
   await may.evaluate(node => node.setAttribute('aria-hidden', 'true'));
   await assert.rejects(check(), /accessible column header "5월"/);
@@ -890,18 +912,14 @@ test('screen readers expose the months and scrolling can reveal each report valu
 test('PDF checks distinguish readable print from extra rows, footnotes and invisible values', async (t) => {
   const page = await openFixture(t, report);
   await page.locator('select').selectOption('솔빛');
-  const source = new URL('visits.csv', page.url());
   await page.evaluate(() => {
     const otherRow = document.querySelector('tbody tr[hidden]');
     window.addEventListener('beforeprint', () => { otherRow.hidden = false; }, { once: true });
     window.addEventListener('afterprint', () => { otherRow.hidden = true; }, { once: true });
   });
-  const check = () => assertReportOutput(page, {
-    branch: '솔빛', sourceUrl: source, phrases: ['2025년 2분기'],
-    expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
-  }, 'PDF');
+  const check = () => checkReport(page, 'PDF', '솔빛');
   await page.emulateMedia({ media: 'print' });
-  await assert.rejects(check(), /expected one header and one data row/);
+  await assert.rejects(check(), /visible report row count/);
 
   const printStyle = await page.addStyleTag({
     content: '@media print { main::after { content: "10일간 휴관"; filter: grayscale(1); } }',
@@ -974,6 +992,18 @@ test('new-page material describes the booking steps without collecting data', as
     return Array.from(doc.querySelectorAll('form, input, script'), (node) => node.localName);
   }, booking);
   assert.deepEqual(interactiveTags, [], 'booking guide contains no form, input or script elements');
-  assert.match(booking, /양쪽이 시간에 동의하면 예약이 확정됩니다\./);
+  await page.goto(pathToFileURL(path.join(newPage, 'booking.html')).href);
+  const guide = await page.getByRole('main').innerText();
+  for (const [source, text] of [['brief.md', brief], ['booking.html', guide]]) {
+    for (const field of ['수리할 물건', '고장 증상', '희망 방문일', '회신 연락처']) {
+      assert.ok(text.includes(field), `${source}: missing booking field "${field}" in ${JSON.stringify(text)}`);
+    }
+    assert.match(text, /공방의 온라인 방문 신청서에/, source);
+    assert.match(text, /담당자가 전화로 방문 시간을 조율/, source);
+    assert.match(text, /양쪽이 (?:시간에 )?동의(?:해야|하면) 예약이 확정됩니다\./, source);
+  }
+  assert.match(brief, /제출은 신청 접수일 뿐입니다\./);
+  assert.match(guide, /신청서를 제출하면 방문 요청이 접수됩니다\./);
+  assert.match(guide, /희망 방문일은 아직 확정된 일정이 아닙니다\./);
   assert.deepEqual(fs.readdirSync(newPage).sort(), ['booking.html', 'brief.md']);
 });
