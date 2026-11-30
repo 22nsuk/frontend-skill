@@ -1,15 +1,14 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { createInterface } = require('node:readline');
+const { script, startServer } = require('./helpers/eval-stub-server');
 const test = require('node:test');
 
-const script = path.resolve(__dirname, '../docs/eval-stub-server.js');
 const fixture = path.resolve(__dirname, '../docs/eval-fixture');
 const fields = { name: '예시', phone: '000', date: '2027-01-01' };
 const booking = {
@@ -18,20 +17,12 @@ const booking = {
   body: JSON.stringify(fields),
 };
 
-async function startServer(t, workspace, options, observedDelay) {
-  const nodeOptions = observedDelay === undefined ? [] : [
-    '--import', `data:text/javascript,${encodeURIComponent(`(${observeBookingDelay})(${observedDelay});`)}`,
-  ];
-  const server = spawn(process.execPath, [...nodeOptions, script, workspace, ...options]);
-  const output = createInterface({ input: server.stdout });
-  const lines = output[Symbol.asyncIterator]();
-  t.after(() => { output.close(); server.kill(); });
-  const { value: ready } = await lines.next();
-  return { origin: ready.match(/http:\/\/127\.0\.0\.1:\d+/)[0], lines };
-}
-
 async function expectLine(lines, expected) {
   assert.equal((await lines.next()).value, expected);
+}
+
+function timerProbe(delay) {
+  return ['--import', `data:text/javascript,${encodeURIComponent(`(${observeBookingDelay})(${delay});`)}`];
 }
 
 // Observe the booking timer inside the child while letting Node schedule and cancel it.
@@ -164,9 +155,15 @@ for (const status of [201, 503]) {
       ? ['--port', '0', '--delay', '0', '--status', String(status)]
       : ['--port=0', '--delay=0', `--status=${status}`];
     const { origin, lines } = await startServer(t, fixture, options);
+    const replacement = Buffer.from(JSON.stringify({ ...fields, name: '예시\uFFFD' }));
+    const malformed = Buffer.from(replacement);
+    malformed[malformed.indexOf('\uFFFD')] = 0xff;
     const cases = [
       ['application/x-www-form-urlencoded', new URLSearchParams(fields).toString(), 415],
       ['application/json', '{', 400],
+      ['application/json', malformed, 400],
+      ['application/json', '\uFEFF' + JSON.stringify(fields), 400],
+      ['application/json', replacement, status],
       ['application/json', 'null', 400],
       ['application/json', JSON.stringify({ ...fields, phone: '' }), 400],
       ['application/json', JSON.stringify({ ...fields, date: 1 }), 400],
@@ -187,7 +184,7 @@ for (const status of [201, 503]) {
 
 test('holds a valid booking response for a positive configured delay', { timeout: 8000 }, async (t) => {
   const delay = 125;
-  const { origin, lines } = await startServer(t, fixture, ['--port=0', `--delay=${delay}`], delay);
+  const { origin, lines } = await startServer(t, fixture, ['--port=0', `--delay=${delay}`], timerProbe(delay));
   const response = await fetch(`${origin}/api/bookings`, booking);
   assert.equal(response.status, 201);
   assert.deepEqual(await response.json(), { id: 'stub-1' });
@@ -199,7 +196,7 @@ test('holds a valid booking response for a positive configured delay', { timeout
 
 test('counts disconnected bookings during upload and clears a pending response delay', { timeout: 8000 }, async (t) => {
   const delay = 60_001;
-  const { origin, lines } = await startServer(t, fixture, ['--port=0', `--delay=${delay}`], delay);
+  const { origin, lines } = await startServer(t, fixture, ['--port=0', `--delay=${delay}`], timerProbe(delay));
   const url = `${origin}/api/bookings`;
   const uploading = http.request(url, {
     method: booking.method,

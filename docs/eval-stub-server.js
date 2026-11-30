@@ -130,7 +130,8 @@ function handleBooking(req, res) {
     /** @type {unknown} */
     let payload;
     try {
-      payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+      payload = JSON.parse(decoder.decode(Buffer.concat(chunks)));
     } catch {
       return respond(400, { error: 'Invalid JSON' });
     }
