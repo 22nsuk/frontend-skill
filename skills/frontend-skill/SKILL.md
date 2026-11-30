@@ -30,6 +30,8 @@ For a new design or substantial redesign with an open composition, briefly compa
 
 Build an open visual identity from a distinctive property of the actual material: its objects, process, vocabulary, setting, or relationships. Turn that property into a recognizable treatment of type, composition, imagery, or interaction, and carry its logic into supporting regions. Name the concrete connection rather than relying on generic adjectives. When originality is requested and an existing result is available, compare with it: identify a meaningful change in the visual language, beyond a new title or accent color. Familiar tables and controls can remain familiar. Retain an established identity that serves the task; a small correction needs no new one.
 
+When using an external reference to develop an open visual direction, identify how it organizes attention, repetition, or changes of state, then express the relevant relationship through the project's actual material. Respect the user's requested reference scope and settled choices. When adapting a video reference to an interface, let readers inspect information and control task steps at their own pace; essential content and actions must remain available without the sequence.
+
 ## Compose with the actual material
 
 **Reading order and grouping.** Arrange content around the reader's questions or the user's next action. Make related items visibly belong together, and use a shared alignment where it supports scanning. Choose continuous text, lists, tables, cards, and diagrams for the relationships they express. Equal-sized regions can aid comparison; unequal sizes can express priority. Neither arrangement is a quality rule by itself.
