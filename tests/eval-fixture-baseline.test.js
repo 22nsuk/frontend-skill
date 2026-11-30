@@ -791,7 +791,7 @@ test('library report hides its conditions and source when printed', async (t) =>
 
 test('PDF checks distinguish readable print from extra rows, footnotes and invisible values', async (t) => {
   const page = await openFixture(t, report);
-  await page.locator('select').selectOption('마루');
+  await page.locator('select').selectOption('솔빛');
   const source = new URL('visits.csv', page.url());
   await page.evaluate(() => {
     const otherRow = document.querySelector('tbody tr[hidden]');
@@ -799,8 +799,8 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
     window.addEventListener('afterprint', () => { otherRow.hidden = true; }, { once: true });
   });
   const check = () => assertReportPrint(page, {
-    branch: '마루', sourceUrl: source, phrases: ['2025년 2분기'],
-    expectedVisits: [['4월', '1200'], ['5월', '1080'], ['6월', '1320']],
+    branch: '솔빛', sourceUrl: source, phrases: ['2025년 2분기'],
+    expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
   });
   await page.emulateMedia({ media: 'print' });
   await assert.rejects(check(), /expected one header and one data row/);
@@ -814,7 +814,17 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
   const theme = await page.addStyleTag({
     content: '@media print { tbody td:nth-child(3) { color: white; print-color-adjust: exact; } }',
   });
-  await assert.rejects(check(), /unreadable printed glyph .* in "1,080"/);
+  await assert.rejects(check(), /unreadable.*600/);
+  await theme.evaluate(style => { style.textContent = 'tbody td:nth-child(3) { clip-path: inset(calc(50% - 1px) 0); }'; });
+  await assert.rejects(check(), /unreadable.*600/);
+  await theme.evaluate(style => { style.textContent = 'tbody td::after { content: "0"; }'; });
+  await assert.rejects(check(), /generated text.*monthly/);
+  await page.locator('h1').evaluate(heading => {
+    const prefix = document.createElement('span');
+    prefix.textContent = '2025년 2분기';
+    prefix.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+    heading.prepend(prefix);
+  });
   await theme.evaluate(style => { style.textContent = '@media print { table { filter: grayscale(1); } }'; });
   await check();
 });

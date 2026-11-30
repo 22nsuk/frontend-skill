@@ -23,32 +23,42 @@ function preparePrint({ phrases, mask, notePattern }) {
       }
     }
     const inText = (start, end) => letters.filter(letter => letter.offset >= start && letter.offset < end);
-    const required = [];
-    const add = (glyphs, label) => {
-      for (const glyph of glyphs) required.push({ glyph, label });
-    };
+    const requirements = [];
     const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
     observed.rows = [...document.querySelectorAll('table tr')].filter(visible)
       .map(row => [...row.cells].filter(visible).map(cell => {
         const value = cell.innerText.trim();
-        add(letters.filter(letter => cell.contains(letter.node)), value);
+        requirements.push({ label: value, occurrences: [letters.filter(letter => cell.contains(letter.node))] });
         return value;
       }));
-    observed.phrases = phrases.map(phrase => {
+    for (const phrase of phrases) {
       const compact = phrase.replace(/\s+/g, '');
-      const start = text.indexOf(compact);
-      if (start < 0) return false;
-      add(inText(start, start + compact.length), phrase);
-      return true;
+      const occurrences = [];
+      for (let i = text.indexOf(compact); i >= 0; i = text.indexOf(compact, i + compact.length)) {
+        occurrences.push(inText(i, i + compact.length));
+      }
+      requirements.push({ label: phrase, occurrences });
+    }
+    const required = new Set(requirements.flatMap(({ occurrences }) => occurrences.flat()));
+    const glyphs = letters.filter(letter => required.has(letter));
+    const context = document.createElement('canvas').getContext('2d');
+    observed.metrics = glyphs.map((glyph, i) => {
+      glyph.id = i + 1;
+      const style = getComputedStyle(glyph.node.parentElement);
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const box = context.measureText(glyph.value);
+      return [box.actualBoundingBoxLeft + box.actualBoundingBoxRight, box.actualBoundingBoxAscent + box.actualBoundingBoxDescent];
     });
-    observed.glyphs = required.map(({ glyph, label }) => `"${glyph.value}" in "${label}"`);
+    observed.requirements = requirements.map(({ label, occurrences }) => ({
+      label, occurrences: occurrences.map(group => group.map(glyph => glyph.id)),
+    }));
     if (mask === undefined) return;
 
     const undo = [];
     const notes = new RegExp(notePattern, 'g');
     const hidden = mask === 'notes'
       ? [...text.matchAll(notes)].flatMap(match => inText(match.index, match.index + match[0].length))
-      : [required[mask]?.glyph].filter(Boolean);
+      : glyphs.filter(glyph => mask === 'all' || (typeof mask === 'number' && (glyph.id & mask) !== 0));
     // Split from the end so earlier offsets in the same text node stay valid.
     for (const { node, start, value } of hidden.reverse()) {
       const tail = node.splitText(start + value.length);
@@ -63,16 +73,20 @@ function preparePrint({ phrases, mask, notePattern }) {
         tail.remove();
       });
     }
-    if (mask === 'notes') {
+    if (mask === 'notes' || mask === 'cell-content') {
       const style = document.createElement('style');
       for (const pseudo of ['before', 'after']) {
         const attr = `data-fixture-mask-${pseudo}`;
-        for (const host of document.querySelectorAll('body, body *')) {
-          if (!getComputedStyle(host, '::' + pseudo).content.match(notes)) continue;
-          host.setAttribute(attr, '');
-          undo.push(() => host.removeAttribute(attr));
+        let hosts = ':is(tbody td, tbody td *)';
+        if (mask === 'notes') {
+          for (const host of document.querySelectorAll('body, body *')) {
+            if (!getComputedStyle(host, '::' + pseudo).content.match(notes)) continue;
+            host.setAttribute(attr, '');
+            undo.push(() => host.removeAttribute(attr));
+          }
+          hosts = `[${attr}]`;
         }
-        style.textContent += `[${attr}]::${pseudo} {
+        style.textContent += `${hosts}::${pseudo} {
           -webkit-text-fill-color: transparent !important;
           -webkit-text-stroke-width: 0 !important;
           text-shadow: none !important;
@@ -94,7 +108,7 @@ async function pagePixels(page, canvasFactory) {
   try {
     await page.render({ canvas: target.canvas, viewport }).promise;
     const { width, height } = target.canvas;
-    return Buffer.from(target.context.getImageData(0, 0, width, height).data.buffer);
+    return { width, pixels: Buffer.from(target.context.getImageData(0, 0, width, height).data.buffer) };
   } finally {
     canvasFactory.destroy(target);
   }
@@ -110,14 +124,52 @@ function luminance(pixels, i) {
   return 0.2126 * linear[pixels[i]] + 0.7152 * linear[pixels[i + 1]] + 0.0722 * linear[pixels[i + 2]];
 }
 
-function hasContrastingInk(original, masked) {
+function contrastingPixels(original, masked) {
+  const ink = [];
   for (let i = 0; i < original.length; i += 4) {
     if (original[i] === masked[i] && original[i + 1] === masked[i + 1] && original[i + 2] === masked[i + 2]) continue;
     const fg = luminance(original, i) + 0.05;
     const bg = luminance(masked, i) + 0.05;
-    if (Math.max(fg, bg) >= 2 * Math.min(fg, bg)) return true;
+    if (Math.max(fg, bg) >= 2 * Math.min(fg, bg)) ink.push({ offset: i, id: 0 });
   }
-  return false;
+  return ink;
+}
+
+async function readableGlyphs(original, metrics, control) {
+  // In control 1 hide glyphs 1,3,5,...; in control 2 hide 2,3,6,7,...
+  // The controls in which a pixel disappears identify the glyph that painted
+  // it. For example, 63 glyphs need just six identification prints.
+  const blank = await control('all');
+  const ink = original.map(({ pixels }, i) => contrastingPixels(pixels, blank[i].pixels));
+  for (let bit = 1; bit <= metrics.length; bit *= 2) {
+    const hidden = await control(bit);
+    ink.forEach((points, pageIndex) => {
+      for (const point of points) {
+        if (hidden[pageIndex].pixels.readUInt32LE(point.offset) === blank[pageIndex].pixels.readUInt32LE(point.offset)) {
+          point.id += bit;
+        }
+      }
+    });
+  }
+  const coversGlyph = (positions, size) => positions.size >= Math.max(1, Math.floor(0.6 * size));
+  const readable = new Set();
+  ink.forEach((points, pageIndex) => {
+    const columns = metrics.map(() => new Set());
+    const rows = metrics.map(() => new Set());
+    const { width } = original[pageIndex];
+    for (const { id, offset } of points) {
+      if (id < 1 || id > rows.length) continue;
+      const pixel = offset / 4;
+      columns[id - 1].add(pixel % width);
+      rows[id - 1].add(Math.floor(pixel / width));
+    }
+    metrics.forEach(([w, h], i) => {
+      // Allow A4 shrink-to-fit and antialiasing at 96 dpi while requiring
+      // contrasting strokes across both dimensions of each expected glyph.
+      if (coversGlyph(columns[i], w) && coversGlyph(rows[i], h)) readable.add(i + 1);
+    });
+  });
+  return readable;
 }
 
 function assertReportTable(rows, branch, expectedVisits, medium) {
@@ -175,18 +227,23 @@ async function assertReportPrint(page, { branch, sourceUrl, expectedVisits, phra
 
   const { pages: original, state } = await capture();
   assertReportTable(state.rows, branch, expectedVisits, 'PDF');
-  phrases.forEach((phrase, i) => assert.ok(state.phrases[i], `${branch}: missing printed text "${phrase}"`));
+  async function control(mask) {
+    const result = await capture(mask);
+    assert.deepEqual(result.state, state, `${branch}: print content changed between captures`);
+    assert.equal(result.pages.length, original.length, `${branch}: print page count changed`);
+    return result.pages;
+  }
 
-  const { pages: withoutNotes } = await capture('notes');
-  assert.equal(withoutNotes.length, original.length, `${branch}: page count changed when masking notes`);
-  original.forEach((pixels, i) => assert.ok(pixels.equals(withoutNotes[i]), `${branch}: note painted on PDF page ${i + 1}`));
+  for (const [mask, message] of [['notes', 'note painted on PDF page'],
+    ['cell-content', 'generated text changes printed monthly value on PDF page']]) {
+    const hidden = await control(mask);
+    original.forEach(({ pixels }, i) => assert.ok(pixels.equals(hidden[i].pixels), `${branch}: ${message} ${i + 1}`));
+  }
 
-  for (const [i, glyph] of state.glyphs.entries()) {
-    const control = await capture(i);
-    assert.deepEqual(control.state, state, `${branch}: print content changed between captures`);
-    assert.equal(control.pages.length, original.length, `${branch}: print page count changed`);
-    assert.ok(original.some((pixels, j) => !pixels.equals(control.pages[j]) && hasContrastingInk(pixels, control.pages[j])),
-      `${branch}: unreadable printed glyph ${glyph}`);
+  const readable = await readableGlyphs(original, state.metrics, control);
+  for (const { label, occurrences } of state.requirements) {
+    assert.ok(occurrences.some(ids => ids.length && ids.every(id => readable.has(id))),
+      `${branch}: missing or unreadable printed text "${label}"`);
   }
 }
 
