@@ -613,12 +613,18 @@ async function everyGlyphPainted({ word, painted, hidden }) {
   });
 }
 
-async function wordIsReadable(page, part, alignment) {
+async function wordIsReadable(page, part, alignment, generated) {
   await part.evaluate(scrollForReader, alignment);
   const word = await part.evaluate(revealWord);
   if (!word) return false;
   const options = { clip: word.clip, scale: 'css', animations: 'disabled' };
   const painted = await page.screenshot(options);
+  if (generated) {
+    await generated.evaluate(runs => runs.original());
+    const actual = await page.screenshot(options);
+    await generated.evaluate(runs => runs.measure());
+    if (!actual.equals(painted)) return false;
+  }
   // Hide just the text, preserving its layout and the enclosing element's
   // background. This also masks ink painted with background-clip: text.
   const restoreText = await part.evaluateHandle(({ node, start, end }) => {
@@ -647,9 +653,84 @@ async function wordIsReadable(page, part, alignment) {
   });
 }
 
-// Measure each word separately so an adjacent visible word, underline or
-// paragraph background cannot stand in for the required text.
+// DOM ranges cannot select generated text. Measure it with same-style spans
+// and compare each measured crop with the untouched pseudo-element's pixels.
+function prepareTextRuns(root, marker) {
+  const hosts = [root, ...root.querySelectorAll('*')].filter(host =>
+    ['::before', '::after'].some(side => !['normal', 'none'].includes(getComputedStyle(host, side).content)));
+  const style = document.createElement('style');
+  const copies = [];
+  hosts.forEach((host, index) => host.setAttribute(marker, String(index)));
+  return {
+    count: hosts.length,
+    prepare(runs) {
+      for (const { index, side, text } of runs) {
+        const host = hosts[index];
+        const css = getComputedStyle(host, side);
+        const span = document.createElement('span');
+        for (const property of css) span.style.setProperty(property, css.getPropertyValue(property));
+        span.style.content = 'normal';
+        span.textContent = text;
+        style.textContent += `[${marker}="${index}"]${side} { content: none !important; }\n`;
+        copies.push({ host, side, span });
+      }
+    },
+    measure() {
+      document.head.append(style);
+      for (const { host, side, span } of copies) {
+        if (side === '::before') host.prepend(span);
+        else host.append(span);
+      }
+    },
+    original() {
+      style.remove();
+      for (const { span } of copies) span.remove();
+    },
+    restore() {
+      this.original();
+      for (const host of hosts) host.removeAttribute(marker);
+    },
+  };
+}
+
+async function renderedPseudoText(page, marker) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { documents: [doc], strings } = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] });
+    const runs = new Map();
+    const key = strings.indexOf(marker);
+    for (const [i, node] of doc.layout.nodeIndex.entries()) {
+      const side = strings[doc.nodes.nodeName[node]];
+      const text = strings[doc.layout.text[i]];
+      if (!text || !['::before', '::after'].includes(side)) continue;
+      const attrs = doc.nodes.attributes[doc.nodes.parentIndex[node]];
+      const pos = attrs.indexOf(key);
+      if (pos < 0) continue;
+      if (!runs.has(node)) runs.set(node, { index: Number(strings[attrs[pos + 1]]), side, text: '' });
+      runs.get(node).text += text;
+    }
+    return [...runs.values()];
+  } finally {
+    await cdp.detach();
+  }
+}
+
 async function paintedText(locator) {
+  const marker = `data-report-${crypto.randomUUID()}`;
+  const model = await locator.evaluateHandle(prepareTextRuns, marker);
+  try {
+    if (!await model.evaluate(runs => runs.count)) return await measureWords(locator);
+    const text = await renderedPseudoText(locator.page(), marker);
+    await model.evaluate((runs, text) => { runs.prepare(text); runs.measure(); }, text);
+    return await measureWords(locator, model);
+  } finally {
+    await model.evaluate(runs => runs.restore());
+    await model.dispose();
+  }
+}
+
+// Measure each word separately so adjacent ink cannot stand in for its glyphs.
+async function measureWords(locator, generated) {
   const page = locator.page();
   const words = await locator.evaluateHandle((element) => {
     const parts = [];
@@ -665,7 +746,7 @@ async function paintedText(locator) {
   try {
     for (const [index, part] of await words.getProperties()) {
       // A fixed toolbar can cover the nearest edge of a scrollport.
-      const readable = await wordIsReadable(page, part, 'nearest') || await wordIsReadable(page, part, 'center');
+      const readable = await wordIsReadable(page, part, 'nearest', generated) || await wordIsReadable(page, part, 'center', generated);
       await part.dispose();
       if (!readable) unreadable.push(index);
     }
@@ -760,6 +841,22 @@ test('library report hides its conditions and source when printed', async (t) =>
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
 });
 
+test('the source link label includes readable generated text in display order', async (t) => {
+  const page = await openFixture(t, report);
+  const link = page.locator('a[href="visits.csv"]');
+  const label = '분관별 월간 집계표';
+  assert.equal(await paintedText(link), label);
+  await link.evaluate(el => {
+    el.dataset.suffix = ' 집계표';
+    el.textContent = '분관별 월간';
+  });
+  await page.addStyleTag({ content: 'a::after { content: attr(data-suffix); }' });
+  assert.equal(await link.and(page.getByRole('link', { name: label, exact: true })).count(), 1);
+  assert.equal(await paintedText(link), label);
+  await page.addStyleTag({ content: 'a::after { opacity: 0; }' });
+  assert.equal(await paintedText(link), '분관별 월간');
+});
+
 test('monthly totals follow their painted column headers on screen and in print', async (t) => {
   const page = await openFixture(t, report);
   await page.locator('select').selectOption('솔빛');
@@ -776,6 +873,12 @@ test('monthly totals follow their painted column headers on screen and in print'
   await assert.rejects(assertReportOutput(page, options, 'screen'), /generated text changes monthly value/);
   for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
     await page.emulateMedia({ media });
+    await style.evaluate(node => {
+      node.textContent = `tbody td:nth-child(3)::after {
+        content: "0"; color: transparent; background: black; background-clip: text; print-color-adjust: exact;
+      }`;
+    });
+    await assert.rejects(assertReportOutput(page, options, medium), /generated text changes monthly value/);
     // Moving only the values changes the report. Moving the headers with
     // them preserves the CSV mapping, even though May now precedes April.
     await style.evaluate((node, css) => { node.textContent = css; }, swappedValues);
@@ -795,6 +898,12 @@ test('screen readers expose the months and scrolling can reveal each report valu
   await may.evaluate(node => node.setAttribute('aria-hidden', 'true'));
   await assert.rejects(check(), /accessible column header "5월"/);
   await may.evaluate(node => node.removeAttribute('aria-hidden'));
+  const april = page.locator('thead th').filter({ hasText: '4월' });
+  await april.evaluate(node => node.setAttribute('aria-label', '5월'));
+  await may.evaluate(node => node.setAttribute('aria-label', '4월'));
+  await assert.rejects(check(), /accessible column header/);
+  await april.evaluate(node => node.removeAttribute('aria-label'));
+  await may.evaluate(node => node.removeAttribute('aria-label'));
 
   // The same offscreen table is unreachable with horizontal scrolling
   // disabled, and reachable when the reader can pan its container.
@@ -843,6 +952,15 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
   });
   await assert.rejects(check(), /note painted on PDF page/);
   await printStyle.evaluate(style => { style.textContent = style.textContent.replace('휴관', '운영'); });
+  await page.locator('.summary').evaluate(node => {
+    node.textContent = '';
+    node.dataset.label = '10일간 휴관';
+  });
+  await printStyle.evaluate(style => {
+    style.textContent = '.summary { filter: grayscale(1); } .summary::after { content: open-quote attr(data-label) close-quote; }';
+  });
+  await assert.rejects(check(), /note painted on PDF page/);
+  await page.locator('.summary').evaluate(node => { node.dataset.label = '운영회의'; });
   // Chromium may darken white text in economy mode. Pin the actual printed color.
   const theme = await page.addStyleTag({
     content: '@media print { tbody td:nth-child(3) { color: white; print-color-adjust: exact; } }',

@@ -54,9 +54,18 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     function pseudo(host, side) {
       if (mask !== 'notes') return;
       const style = getComputedStyle(host, '::' + side);
-      const literal = /^"((?:[^"\\]|\\.)*)"/u.exec(style.content);
-      if (literal && style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0) {
-        parts.push({ value: literal[1].replace(/\s+/g, ''), host, side });
+      if (['none', 'normal'].includes(style.content) || style.display === 'none'
+        || style.visibility !== 'visible' || Number(style.opacity) === 0) return;
+      // The rendered portion precedes optional CSS alternative text. Quoted
+      // strings can follow other items such as open-quote or an image.
+      let depth = 0;
+      for (const [token, literal] of style.content.matchAll(/"((?:[^"\\]|\\.)*)"|[()/]|[^\s"()/]+/gu)) {
+        if (token === '(') depth++;
+        else if (token === ')') depth--;
+        else if (depth === 0) {
+          if (token === '/') break;
+          parts.push({ value: (literal ?? '\uFFFC').replace(/\s+/g, ''), host, side });
+        }
       }
     }
     function visit(node) {
@@ -146,16 +155,20 @@ function prepareReport({ print, phrases, mask, notePattern }) {
       const style = document.createElement('style');
       for (const pseudo of ['before', 'after']) {
         const attr = `data-fixture-mask-${pseudo}`;
-        let hosts = ':is(th, td, th *, td *)';
-        if (mask === 'notes') {
-          for (const { host, side } of noteSources) {
-            if (side !== pseudo) continue;
-            host.setAttribute(attr, '');
-            undo.push(() => host.removeAttribute(attr));
-          }
-          hosts = `[${attr}]`;
+        const hosts = mask === 'notes'
+          ? new Set(noteSources.filter(part => part.side === pseudo).map(part => part.host))
+          : document.querySelectorAll('th, td, th *, td *');
+        for (const host of hosts) {
+          const css = getComputedStyle(host, '::' + pseudo);
+          if (css.content === 'none' || css.content === 'normal') continue;
+          // A text-clipped background paints the glyph even with transparent fill.
+          const clipsText = css.backgroundClip.split(', ').includes('text');
+          const previous = host.getAttribute(attr);
+          host.setAttribute(attr, clipsText ? 'text-background' : '');
+          undo.push(() => previous === null ? host.removeAttribute(attr) : host.setAttribute(attr, previous));
         }
-        style.textContent += `${hosts}::${pseudo} {
+        style.textContent += `[${attr}="text-background"]::${pseudo} { background: none !important; }`;
+        style.textContent += `[${attr}]::${pseudo} {
           -webkit-text-fill-color: transparent !important;
           -webkit-text-stroke-width: 0 !important;
           text-shadow: none !important;
@@ -273,6 +286,7 @@ function assertReportTable([headers, values], ink, branch, expectedVisits, mediu
     return [column.text, below[0].text.replace(/,/g, '')];
   });
   assert.deepEqual(pairs.sort(), [['분관', branch], ...expectedVisits].sort(), `${label}: monthly visits from CSV`);
+  return columns;
 }
 
 // Decode Chromium's screenshot with the browser's own PNG decoder.
@@ -356,13 +370,6 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
     return { state, readable };
   }
 
-  if (!printing) {
-    const table = page.locator('table');
-    for (const name of ['분관', ...expectedVisits.map(([month]) => month)]) {
-      assert.equal(await table.getByRole('columnheader', { name, exact: true }).count(), 1,
-        `${branch}: accessible column header "${name}"`);
-    }
-  }
   const { state, readable } = await inspectView();
   if (!printing) {
     const cells = state.rows.flat();
@@ -391,7 +398,14 @@ async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phr
     assert.ok(occurrences.some(ids => ids.length && ids.every(id => readable.has(id))),
       `${branch}: missing or unreadable ${medium} text "${label}"`);
   }
-  assertReportTable(state.rows, readable, branch, expectedVisits, medium);
+  const columns = assertReportTable(state.rows, readable, branch, expectedVisits, medium);
+  if (!printing) {
+    const cells = page.locator('table th, table td');
+    for (const { index, text } of columns) {
+      const namedHeader = page.getByRole('columnheader', { name: text, exact: true });
+      assert.equal(await cells.nth(index).and(namedHeader).count(), 1, `${branch}: accessible column header "${text}"`);
+    }
+  }
 }
 
 module.exports = { assertReportOutput, scrollForReader };
