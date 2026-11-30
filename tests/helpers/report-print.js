@@ -4,11 +4,13 @@ const assert = require('node:assert/strict');
 
 const note = /10일간\s*휴관|분관별\s*월간\s*집계표/;
 
-// Observe the report after its own beforeprint handlers. Controls hide text
-// in place and restore the original nodes after printing.
-function preparePrint({ phrases, mask, notePattern }) {
+// Observe the screen as it is, or the print layout after the report's own
+// beforeprint handlers. Controls hide text in place for one capture.
+function prepareReport({ print, phrases, mask, notePattern }) {
   const observed = {};
-  window.addEventListener('beforeprint', () => {
+  const undo = [];
+  const restore = () => { for (const action of undo.splice(0).reverse()) action(); };
+  function prepare() {
     const letters = [];
     let text = '';
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -25,11 +27,16 @@ function preparePrint({ phrases, mask, notePattern }) {
     const inText = (start, end) => letters.filter(letter => letter.offset >= start && letter.offset < end);
     const requirements = [];
     const visible = element => element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-    observed.rows = [...document.querySelectorAll('table tr')].filter(visible)
+    const rows = [...document.querySelectorAll('table tr')].filter(visible)
       .map(row => [...row.cells].filter(visible).map(cell => {
         const value = cell.innerText.trim();
-        requirements.push({ label: value, occurrences: [letters.filter(letter => cell.contains(letter.node))] });
-        return value;
+        const glyphs = letters.filter(letter => cell.contains(letter.node));
+        requirements.push({ label: value, occurrences: [glyphs] });
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const { left, right } = cell.getBoundingClientRect();
+        const rect = range.getBoundingClientRect();
+        return { text: value, glyphs, left, right, textCenter: (rect.left + rect.right) / 2 };
       }));
     for (const phrase of phrases) {
       const compact = phrase.replace(/\s+/g, '');
@@ -52,9 +59,11 @@ function preparePrint({ phrases, mask, notePattern }) {
     observed.requirements = requirements.map(({ label, occurrences }) => ({
       label, occurrences: occurrences.map(group => group.map(glyph => glyph.id)),
     }));
+    observed.rows = rows.map(row => row.map(({ glyphs, ...cell }) => ({
+      ...cell, glyphs: glyphs.map(({ id, value }) => ({ id, value })),
+    })));
     if (mask === undefined) return;
 
-    const undo = [];
     const notes = new RegExp(notePattern, 'g');
     const hidden = mask === 'notes'
       ? [...text.matchAll(notes)].flatMap(match => inText(match.index, match.index + match[0].length))
@@ -77,7 +86,7 @@ function preparePrint({ phrases, mask, notePattern }) {
       const style = document.createElement('style');
       for (const pseudo of ['before', 'after']) {
         const attr = `data-fixture-mask-${pseudo}`;
-        let hosts = ':is(tbody td, tbody td *)';
+        let hosts = ':is(th, td, th *, td *)';
         if (mask === 'notes') {
           for (const host of document.querySelectorAll('body, body *')) {
             if (!getComputedStyle(host, '::' + pseudo).content.match(notes)) continue;
@@ -95,11 +104,12 @@ function preparePrint({ phrases, mask, notePattern }) {
       document.head.append(style);
       undo.push(() => style.remove());
     }
-    window.addEventListener('afterprint', () => {
-      for (const restore of undo.reverse()) restore();
-    }, { once: true });
-  }, { once: true });
-  return observed;
+  }
+  if (print) {
+    window.addEventListener('beforeprint', prepare, { once: true });
+    window.addEventListener('afterprint', restore, { once: true });
+  } else prepare();
+  return { observed, restore };
 }
 
 async function pagePixels(page, canvasFactory) {
@@ -135,7 +145,7 @@ function contrastingPixels(original, masked) {
   return ink;
 }
 
-async function readableGlyphs(original, metrics, control) {
+async function locateReadableGlyphs(original, metrics, control) {
   // In control 1 hide glyphs 1,3,5,...; in control 2 hide 2,3,6,7,...
   // The controls in which a pixel disappears identify the glyph that painted
   // it. For example, 63 glyphs need just six identification prints.
@@ -152,7 +162,7 @@ async function readableGlyphs(original, metrics, control) {
     });
   }
   const coversGlyph = (positions, size) => positions.size >= Math.max(1, Math.floor(0.6 * size));
-  const readable = new Set();
+  const readable = new Map();
   ink.forEach((points, pageIndex) => {
     const columns = metrics.map(() => new Set());
     const rows = metrics.map(() => new Set());
@@ -166,26 +176,64 @@ async function readableGlyphs(original, metrics, control) {
     metrics.forEach(([w, h], i) => {
       // Allow A4 shrink-to-fit and antialiasing at 96 dpi while requiring
       // contrasting strokes across both dimensions of each expected glyph.
-      if (coversGlyph(columns[i], w) && coversGlyph(rows[i], h)) readable.add(i + 1);
+      if (coversGlyph(columns[i], w) && coversGlyph(rows[i], h)) {
+        readable.set(i + 1, { pageIndex, left: Math.min(...columns[i]), right: Math.max(...columns[i]),
+          top: Math.min(...rows[i]), bottom: Math.max(...rows[i]) });
+      }
     });
   });
   return readable;
 }
 
-function assertReportTable(rows, branch, expectedVisits, medium) {
+function assertReportTable([headers, values], ink, branch, expectedVisits, medium) {
   const label = `${branch} ${medium}`;
-  assert.equal(rows.length, 2, `${label}: expected one header and one data row`);
-  const [[branchHeader, ...months], [rowBranch, ...counts]] = rows;
-  assert.equal(branchHeader, '분관', label);
-  assert.equal(rowBranch, branch, label);
-  assert.equal(counts.length, months.length, `${label}: monthly cells`);
-  const visits = months.map((month, i) => [month, counts[i].replace(/,/g, '')]).sort();
-  assert.deepEqual(visits, expectedVisits, `${label}: monthly visits from CSV`);
+  function locate(cell) {
+    const glyphs = cell.glyphs.map(({ id, value }) => ({ ...ink.get(id), value }));
+    const { pageIndex } = glyphs[0];
+    assert.ok(glyphs.every(glyph => glyph.pageIndex === pageIndex), `${label}: split cell "${cell.text}"`);
+    const left = Math.min(...glyphs.map(glyph => glyph.left));
+    const right = Math.max(...glyphs.map(glyph => glyph.right));
+    const text = glyphs.sort((a, b) => a.left - b.left).map(glyph => glyph.value).join('');
+    return { ...cell, text, pageIndex, inkLeft: left, inkRight: right, x: (left + right) / 2,
+      top: Math.min(...glyphs.map(glyph => glyph.top)), bottom: Math.max(...glyphs.map(glyph => glyph.bottom)) };
+  }
+  const columns = headers.map(locate).sort((a, b) => a.x - b.x);
+  const numbers = values.map(locate);
+  // Chromium can shrink the table to fit A4. Two painted header positions
+  // give the scale from CSS widths to pixels on the actual output.
+  const first = columns[0];
+  const last = columns.at(-1);
+  const scale = (last.x - first.x) / (last.textCenter - first.textCenter);
+  const pairs = columns.map(column => {
+    const left = column.x + (column.left - column.textCenter) * scale;
+    const right = column.x + (column.right - column.textCenter) * scale;
+    const below = numbers.filter(cell => cell.pageIndex === column.pageIndex && cell.top > column.bottom
+      && cell.inkLeft >= Math.floor(left) && cell.inkRight <= Math.ceil(right));
+    assert.equal(below.length, 1, `${label}: expected one value under "${column.text}"`);
+    return [column.text, below[0].text.replace(/,/g, '')];
+  });
+  assert.deepEqual(pairs.sort(), [['분관', branch], ...expectedVisits].sort(), `${label}: monthly visits from CSV`);
 }
 
-async function assertReportPrint(page, { branch, sourceUrl, expectedVisits, phrases }) {
-  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+// Decode Chromium's screenshot with the browser's own PNG decoder.
+async function screenPixels(page) {
+  const png = await page.screenshot({ fullPage: true, scale: 'css', animations: 'disabled' });
+  const { width, rgba } = await page.evaluate(async encoded => {
+    const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(encoded)], { type: 'image/png' }));
+    const { width, height } = image;
+    const ctx = new OffscreenCanvas(width, height).getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    image.close();
+    const { data } = ctx.getImageData(0, 0, width, height);
+    return { width, rgba: new Uint8Array(data.buffer).toBase64() };
+  }, png.toString('base64'));
+  return [{ width, pixels: Buffer.from(rgba, 'base64') }];
+}
+
+async function assertReportOutput(page, { branch, sourceUrl, expectedVisits, phrases = [] }, medium) {
+  const printing = medium === 'PDF';
   async function print(inspect) {
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const bytes = await page.pdf({ format: 'A4' });
     const task = getDocument({ data: new Uint8Array(bytes) });
     try {
@@ -216,35 +264,39 @@ async function assertReportPrint(page, { branch, sourceUrl, expectedVisits, phra
   }
 
   async function capture(mask) {
-    const handle = await page.evaluateHandle(preparePrint, { phrases, mask, notePattern: note.source });
+    const handle = await page.evaluateHandle(prepareReport, { print: printing, phrases, mask, notePattern: note.source });
     try {
-      const pages = await print(mask === undefined);
-      return { pages, state: await handle.jsonValue() };
+      const pages = printing ? await print(mask === undefined) : await screenPixels(page);
+      return { pages, state: await handle.evaluate(handle => handle.observed) };
     } finally {
+      await handle.evaluate(handle => handle.restore());
       await handle.dispose();
     }
   }
 
   const { pages: original, state } = await capture();
-  assertReportTable(state.rows, branch, expectedVisits, 'PDF');
+  assert.equal(state.rows.length, 2, `${branch} ${medium}: expected one header and one data row`);
+  for (const row of state.rows) assert.equal(row.length, expectedVisits.length + 1, `${branch} ${medium}: monthly cells`);
   async function control(mask) {
     const result = await capture(mask);
-    assert.deepEqual(result.state, state, `${branch}: print content changed between captures`);
-    assert.equal(result.pages.length, original.length, `${branch}: print page count changed`);
+    assert.deepEqual(result.state, state, `${branch} ${medium}: report content changed between captures`);
+    assert.equal(result.pages.length, original.length, `${branch} ${medium}: page count changed`);
     return result.pages;
   }
 
-  for (const [mask, message] of [['notes', 'note painted on PDF page'],
-    ['cell-content', 'generated text changes printed monthly value on PDF page']]) {
+  async function assertNoPaint(mask, message) {
     const hidden = await control(mask);
-    original.forEach(({ pixels }, i) => assert.ok(pixels.equals(hidden[i].pixels), `${branch}: ${message} ${i + 1}`));
+    original.forEach(({ pixels }, i) => assert.ok(pixels.equals(hidden[i].pixels), `${branch} ${medium}: ${message} ${i + 1}`));
   }
+  if (printing) await assertNoPaint('notes', 'note painted on PDF page');
+  await assertNoPaint('cell-content', 'generated text changes monthly value on page');
 
-  const readable = await readableGlyphs(original, state.metrics, control);
+  const readable = await locateReadableGlyphs(original, state.metrics, control);
   for (const { label, occurrences } of state.requirements) {
     assert.ok(occurrences.some(ids => ids.length && ids.every(id => readable.has(id))),
-      `${branch}: missing or unreadable printed text "${label}"`);
+      `${branch}: missing or unreadable ${medium} text "${label}"`);
   }
+  assertReportTable(state.rows, readable, branch, expectedVisits, medium);
 }
 
-module.exports = { assertReportPrint, assertReportTable };
+module.exports = { assertReportOutput };

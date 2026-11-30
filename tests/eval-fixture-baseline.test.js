@@ -13,7 +13,7 @@ const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright-core');
-const { assertReportPrint, assertReportTable } = require('./helpers/report-print');
+const { assertReportOutput } = require('./helpers/report-print');
 const { startServer } = require('./helpers/eval-stub-server');
 const { withRetry } = require('../docs/eval-fixture/server/retry');
 
@@ -766,11 +766,7 @@ test('library report hides its conditions and source when printed', async (t) =>
   for (const branch of branches) {
     await filter.selectOption({ label: branch });
     const expectedVisits = sourceVisits.filter(([name]) => name === branch).map(([, , month, count]) => [month, count]);
-    const screenRows = [];
-    for (const row of await page.locator('table tr:visible').all()) {
-      screenRows.push(await visibleTexts(row.locator('th, td')));
-    }
-    assertReportTable(screenRows, branch, expectedVisits, 'screen');
+    await assertReportOutput(page, { branch, expectedVisits }, 'screen');
     await assertScreenNotes(branch);
     await page.emulateMedia({ media: 'print' });
     // Match the A4 PDF for width-dependent print styles (96 CSS px/in).
@@ -778,15 +774,40 @@ test('library report hides its conditions and source when printed', async (t) =>
     for (const selector of ['.filter', '.notes']) {
       assert.equal(await page.locator(selector).evaluate((node) => getComputedStyle(node).display), 'none', selector);
     }
-    await assertReportPrint(page, {
+    await assertReportOutput(page, {
       branch, sourceUrl, expectedVisits, phrases: [`${reportYear}년 2분기`, countingRule],
-    });
+    }, 'PDF');
     await page.setViewportSize(screenViewport);
     await page.emulateMedia({ media: 'screen' });
   }
   await filter.selectOption({ label: '전체 분관' });
   await assertScreenNotes('전체 분관');
   assert.deepEqual(await visibleTexts(rowHeaders), branches);
+});
+
+test('monthly totals follow their painted column headers on screen and in print', async (t) => {
+  const page = await openFixture(t, report);
+  await page.locator('select').selectOption('솔빛');
+  const options = {
+    branch: '솔빛', sourceUrl: new URL('visits.csv', page.url()),
+    expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
+  };
+  const swappedValues = `
+    tr:not([hidden]) { display: grid; grid-template-columns: repeat(4, 5rem); }
+    tr > :last-child { order: 2; }
+    tbody td:nth-child(2) { order: 1; }
+  `;
+  const style = await page.addStyleTag({ content: '@media screen { tbody td::after { content: "0"; } }' });
+  await assert.rejects(assertReportOutput(page, options, 'screen'), /generated text changes monthly value/);
+  for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
+    await page.emulateMedia({ media });
+    // Moving only the values changes the report. Moving the headers with
+    // them preserves the CSV mapping, even though May now precedes April.
+    await style.evaluate((node, css) => { node.textContent = css; }, swappedValues);
+    await assert.rejects(assertReportOutput(page, options, medium), /monthly visits from CSV/);
+    await style.evaluate(node => { node.textContent += 'thead th:nth-child(2) { order: 1; }'; });
+    await assertReportOutput(page, options, medium);
+  }
 });
 
 test('PDF checks distinguish readable print from extra rows, footnotes and invisible values', async (t) => {
@@ -798,10 +819,10 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
     window.addEventListener('beforeprint', () => { otherRow.hidden = false; }, { once: true });
     window.addEventListener('afterprint', () => { otherRow.hidden = true; }, { once: true });
   });
-  const check = () => assertReportPrint(page, {
+  const check = () => assertReportOutput(page, {
     branch: '솔빛', sourceUrl: source, phrases: ['2025년 2분기'],
     expectedVisits: [['4월', '900'], ['5월', '600'], ['6월', '960']],
-  });
+  }, 'PDF');
   await page.emulateMedia({ media: 'print' });
   await assert.rejects(check(), /expected one header and one data row/);
 
