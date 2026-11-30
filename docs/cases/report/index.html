@@ -52,6 +52,13 @@
       main { padding-inline: 1rem; }
       form > div, form > button { width: 100%; }
       select { width: 100%; }
+      .table-region { container-type: inline-size; }
+      /* The first four columns total 38rem; the last fits the scrollport. */
+      table { min-width: 0; width: calc(38rem + min(20rem, 100cqi)); }
+      .facility { width: 13rem; }
+      .value-column { width: 9rem; }
+      .change-column { width: 7rem; }
+      .condition-column { width: min(20rem, 100cqi); }
     }
   </style>
 </head>
@@ -97,35 +104,35 @@
           </thead>
           <tbody>
             <tr data-status="집계 완료" data-source="workroom">
-              <th scope="row">새봄생활문화센터 야간공유작업실<span class="measure">공간 이용</span></th>
+              <th scope="row"><span class="facility-name">새봄생활문화센터 야간공유작업실</span><span class="measure">공간 이용</span></th>
               <td><span class="value">1,200건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
               <td><span class="value">1,380건</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span><span class="state">집계 완료</span></td>
               <td><span class="change">+180건</span>증가</td>
               <td><p class="condition">월간 이용 건수이며 동일인의 반복 이용을 포함한다. 9월은 30일간·10월은 31일간의 총량으로 일평균 변화와 구분한다.</p><details><summary>작업실 집계 근거</summary><p><strong>가상 작업실 월간 이용대장</strong></p><p>동일한 이용 완료 기준으로 집계한 합성 기록이다. 9월 1200건과 10월 1380건을 비교했다.</p></details></td>
             </tr>
             <tr data-status="집계 완료" data-source="repair">
-              <th scope="row">동북생활권 이동수선·자전거정비공방<span class="measure">수선 완료</span></th>
+              <th scope="row"><span class="facility-name">동북생활권 이동수선·자전거정비공방</span><span class="measure">수선 완료</span></th>
               <td><span class="value">240건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
               <td><span class="value">210건</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span><span class="state">집계 완료</span></td>
               <td><span class="change">−30건</span>감소</td>
               <td><p class="condition">9월 운영 24일·10월 운영 21일이다. 월간 완료 건수 감소만으로 일평균 처리량이나 수요가 줄었다고 판단할 수 없다.</p><details><summary>수선·운영일 근거</summary><p><strong>가상 수선 완료·운영일 기록</strong></p><p>합성 수선 완료 기록은 9월 240건과 10월 210건이다. 운영일로 나누면 두 달 모두 하루 10건이다.</p></details></td>
             </tr>
             <tr data-status="집계 완료" data-source="tools">
-              <th scope="row">해솔마을공유도구도서관 대여관리실<span class="measure">분실 확인</span></th>
+              <th scope="row"><span class="facility-name">해솔마을공유도구도서관 대여관리실</span><span class="measure">분실 확인</span></th>
               <td><span class="value">0건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
               <td><span class="value">0건</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span><span class="state">집계 완료</span></td>
               <td><span class="change">0건</span>변화 없음</td>
               <td><p class="condition">반납기한이 지난 대여 건을 확인한 결과다. 두 달 모두 확인된 분실이 0건이며 대여 자체가 없었다는 뜻은 아니다.</p><details><summary>분실 확인 근거</summary><p><strong>가상 대여·반납 대조 기록</strong></p><p>합성 대조 기록에서 9월과 10월의 분실 확인 건수는 각각 0건이다. 미집계를 0으로 채운 값이 아니다.</p></details></td>
             </tr>
             <tr data-status="미집계" data-source="tableware">
-              <th scope="row">서남생활권 다회용식기공유소 공동회수거점<span class="measure">대여 완료</span></th>
+              <th scope="row"><span class="facility-name">서남생활권 다회용식기공유소 공동회수거점</span><span class="measure">대여 완료</span></th>
               <td><span class="value">320건</span><span class="period"><time datetime="2026-09-01">2026-09-01</time> ~ <time datetime="2026-09-30">2026-09-30</time></span></td>
               <td><span class="value">미집계</span><span class="period"><time datetime="2026-10-01">2026-10-01</time> ~ <time datetime="2026-10-31">2026-10-31</time></span></td>
               <td><span class="change">산출 안 함</span></td>
               <td><p class="condition">10월 대여대장 이관이 끝나지 않아 값이 없다. 0건으로 취급하거나 두 달의 차이를 계산하지 않는다.</p><details><summary>미집계 사유</summary><p><strong>가상 대여대장 이관 메모</strong></p><p>9월 합성 집계는 320건이다. 10월 값은 대장 이관 미완료로 비어 있으며 이후 확정값은 이 자료에 없다.</p></details></td>
             </tr>
             <tr data-status="중간 집계" data-source="inspection">
-              <th scope="row">중앙생활권 재사용전자장비 순환지원센터<span class="measure">정기점검 완료율</span></th>
+              <th scope="row"><span class="facility-name">중앙생활권 재사용전자장비 순환지원센터</span><span class="measure">정기점검 완료율</span></th>
               <td><span class="value">80.0%</span><span class="period"><time datetime="2026-09-30">2026-09-30</time> 기준</span></td>
               <td><span class="value">85.0%</span><span class="period"><time datetime="2026-10-27">2026-10-27</time> 기준</span><span class="state">중간 집계</span></td>
               <td><span class="change">+5.0%p</span>증가</td>
@@ -152,10 +159,10 @@
       const resultCount = document.querySelector('#result-count');
       const emptyMessage = document.querySelector('#empty-message');
       const rows = Array.from(document.querySelectorAll('tbody tr'));
-      const normalize = value => value.normalize('NFKC').trim().toLocaleLowerCase('ko');
+      const normalize = value => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ko');
       const searchableRows = rows.map(row => ({
         row,
-        text: normalize(row.querySelector('th').textContent),
+        text: normalize(Array.from(row.querySelectorAll('.facility-name, .measure'), part => part.textContent).join(' ')),
         status: row.dataset.status
       }));
 
