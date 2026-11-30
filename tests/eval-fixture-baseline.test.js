@@ -742,29 +742,33 @@ async function measureWords(locator, generated) {
     }
     return parts;
   });
-  const unreadable = [];
+  const readableWords = [];
   try {
     for (const [index, part] of await words.getProperties()) {
       // A fixed toolbar can cover the nearest edge of a scrollport.
       const readable = await wordIsReadable(page, part, 'nearest', generated) || await wordIsReadable(page, part, 'center', generated);
       await part.dispose();
-      if (!readable) unreadable.push(index);
+      if (readable) readableWords.push(index);
     }
-    // Let Chromium serialize the measured text, including BR and block breaks.
-    // Mask failed ranges only after all screenshots and restore them in the same task.
-    return await locator.evaluate((element, { ranges, unreadable }) => {
-      const originals = new Map();
-      try {
-        for (const index of unreadable.reverse()) {
-          const { node, start, end } = ranges[index];
-          if (!originals.has(node)) originals.set(node, node.data);
-          node.replaceData(start, end - start, ' ');
-        }
-        return element.innerText.replace(/\s+/g, ' ').trim();
-      } finally {
-        for (const [node, data] of originals) node.data = data;
-      }
-    }, { ranges: words, unreadable });
+    // Read the Korean report left to right, measuring all positions in the
+    // same viewport after scrolling. Flex items can paint out of DOM order.
+    return await page.evaluate(({ ranges, readableWords }) => {
+      const range = document.createRange();
+      const words = readableWords.map(index => {
+        const { node, start, end } = ranges[index];
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        const rects = [...range.getClientRects()];
+        return { text: range.toString(), first: rects[0], last: rects.at(-1) };
+      });
+      const sameLine = (a, b) => Math.max(a.top, b.top) < Math.min(a.bottom, b.bottom);
+      words.sort((a, b) => sameLine(a.first, b.first) ? a.first.left - b.first.left : a.first.top - b.first.top);
+      return words.map(({ text, first }, i) => {
+        const previous = words[i - 1]?.last;
+        const separated = previous && (!sameLine(previous, first) || first.left - previous.right > 1);
+        return separated ? ' ' + text : text;
+      }).join('');
+    }, { ranges: words, readableWords });
   } finally {
     await words.dispose();
   }
@@ -853,6 +857,9 @@ test('the source link label includes readable generated text in display order', 
   await page.addStyleTag({ content: 'a::after { content: attr(data-suffix); }' });
   assert.equal(await link.and(page.getByRole('link', { name: label, exact: true })).count(), 1);
   assert.equal(await paintedText(link), label);
+  const layout = await page.addStyleTag({ content: 'a { display: inline-flex; flex-direction: row-reverse; }' });
+  assert.match(await paintedText(link), /^집계표\s*분관별 월간$/);
+  await layout.evaluate(style => style.remove());
   await page.addStyleTag({ content: 'a::after { opacity: 0; }' });
   assert.equal(await paintedText(link), '분관별 월간');
 });
@@ -884,6 +891,21 @@ test('monthly totals follow their painted column headers on screen and in print'
     await style.evaluate((node, css) => { node.textContent = css; }, swappedValues);
     await assert.rejects(assertReportOutput(page, options, medium), /monthly visits from CSV/);
     await style.evaluate(node => { node.textContent += 'thead th:nth-child(2) { order: 1; }'; });
+    await assertReportOutput(page, options, medium);
+  }
+  await style.evaluate(node => {
+    node.textContent = 'table { width: 100%; table-layout: fixed; } thead th { text-align: left; } td { text-align: right; }';
+  });
+  await page.locator('thead th').evaluateAll(headers => {
+    for (const header of headers) {
+      const label = document.createElement('span');
+      label.style.display = 'block';
+      label.append(...header.childNodes);
+      header.append(label);
+    }
+  });
+  for (const [media, medium] of [['screen', 'screen'], ['print', 'PDF']]) {
+    await page.emulateMedia({ media });
     await assertReportOutput(page, options, medium);
   }
 });
@@ -951,7 +973,11 @@ test('PDF checks distinguish readable print from extra rows, footnotes and invis
     style.textContent = '.summary { filter: grayscale(1); } .summary::after { content: " 휴관"; }';
   });
   await assert.rejects(check(), /note painted on PDF page/);
-  await printStyle.evaluate(style => { style.textContent = style.textContent.replace('휴관', '운영'); });
+  await page.locator('.summary').evaluate(node => { node.textContent = '솔빛 분관은 10일간 휴관했습니다.'; });
+  await printStyle.evaluate(style => {
+    style.textContent = '.summary { color: transparent; background: black; background-clip: text; print-color-adjust: exact; filter: grayscale(1); }';
+  });
+  await assert.rejects(check(), /note painted on PDF page/);
   await page.locator('.summary').evaluate(node => {
     node.textContent = '';
     node.dataset.label = '10일간 휴관';

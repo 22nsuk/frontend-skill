@@ -104,11 +104,17 @@ function prepareReport({ print, phrases, mask, notePattern }) {
         const value = cell.innerText.trim();
         const glyphs = letters.filter(letter => cell.contains(letter.node));
         requirements.push({ label: value, occurrences: [glyphs] });
-        const range = document.createRange();
-        range.selectNodeContents(cell);
         const { left, right, top } = cell.getBoundingClientRect();
-        const rect = range.getBoundingClientRect();
-        return { text: value, glyphs, index: cells.indexOf(cell), left, right, top, textCenter: (rect.left + rect.right) / 2 };
+        // A range over the cell includes block wrappers. Only the text runs
+        // correspond to the ink used to align the printed page with CSS.
+        const range = document.createRange();
+        const bounds = glyphs.map(({ node, start, value }) => {
+          range.setStart(node, start);
+          range.setEnd(node, start + value.length);
+          return range.getBoundingClientRect();
+        });
+        const textCenter = (Math.min(...bounds.map(r => r.left)) + Math.max(...bounds.map(r => r.right))) / 2;
+        return { text: value, glyphs, index: cells.indexOf(cell), left, right, top, textCenter };
       }));
     for (const phrase of phrases) {
       const compact = phrase.replace(/\s+/g, '');
@@ -132,10 +138,22 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     })));
     if (mask === undefined) return;
 
-    const noteSources = mask === 'notes' ? matches(parts, new RegExp(notePattern, 'g')).flat() : [];
-    const hidden = mask === 'notes'
-      ? noteSources.filter(source => source.node)
-      : glyphs.filter(glyph => mask === 'all' || (typeof mask === 'number' && (glyph.id & mask) !== 0));
+    const noteMatches = mask === 'notes' ? matches(parts, new RegExp(notePattern, 'g')) : [];
+    // Hide each matched run in place. Transparent foreground alone still
+    // paints text-clipped backgrounds. Work backwards to keep offsets valid.
+    for (const match of noteMatches.slice().reverse()) {
+      for (const [node, run] of Map.groupBy(match.filter(part => part.node), part => part.node)) {
+        const last = run.at(-1);
+        const tail = node.splitText(last.start + last.value.length);
+        const text = node.splitText(run[0].start);
+        const span = document.createElement('span');
+        span.style.cssText = 'display: contents !important; visibility: hidden !important';
+        text.replaceWith(span);
+        span.append(text);
+        undo.push(() => { node.appendData(text.data + tail.data); span.remove(); tail.remove(); });
+      }
+    }
+    const hidden = glyphs.filter(glyph => mask === 'all' || (typeof mask === 'number' && (glyph.id & mask) !== 0));
     // Highlight ranges leave text nodes, shaping and table geometry intact.
     // Splitting text nodes here can shift unrelated ink between captures.
     if (hidden.length) {
@@ -156,7 +174,7 @@ function prepareReport({ print, phrases, mask, notePattern }) {
       for (const pseudo of ['before', 'after']) {
         const attr = `data-fixture-mask-${pseudo}`;
         const hosts = mask === 'notes'
-          ? new Set(noteSources.filter(part => part.side === pseudo).map(part => part.host))
+          ? new Set(noteMatches.flat().filter(part => part.side === pseudo).map(part => part.host))
           : document.querySelectorAll('th, td, th *, td *');
         for (const host of hosts) {
           const css = getComputedStyle(host, '::' + pseudo);
