@@ -182,6 +182,8 @@
       form.addEventListener('submit', event => event.preventDefault());
       query.addEventListener('input', update);
       statusFilter.addEventListener('change', update);
+      // History navigation can restore form values after the initial update.
+      window.addEventListener('pageshow', update);
       document.querySelector('#reset-filters').addEventListener('click', () => {
         query.value = '';
         statusFilter.value = 'all';
