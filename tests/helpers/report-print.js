@@ -68,19 +68,20 @@ function prepareReport({ print, phrases, mask, notePattern }) {
     const hidden = mask === 'notes'
       ? [...text.matchAll(notes)].flatMap(match => inText(match.index, match.index + match[0].length))
       : glyphs.filter(glyph => mask === 'all' || (typeof mask === 'number' && (glyph.id & mask) !== 0));
-    // Split from the end so earlier offsets in the same text node stay valid.
-    for (const { node, start, value } of hidden.reverse()) {
-      const tail = node.splitText(start + value.length);
-      const selected = node.splitText(start);
-      const span = document.createElement('span');
-      span.style.cssText = 'display:contents!important;visibility:hidden!important';
-      selected.replaceWith(span);
-      span.append(selected);
-      undo.push(() => {
-        node.appendData(selected.data + tail.data);
-        span.remove();
-        tail.remove();
+    // Highlight ranges leave text nodes, shaping and table geometry intact.
+    // Splitting text nodes here can shift unrelated ink between captures.
+    if (hidden.length) {
+      const ranges = hidden.map(({ node, start, value }) => {
+        const range = document.createRange();
+        range.setStart(node, start);
+        range.setEnd(node, start + value.length);
+        return range;
       });
+      const style = document.createElement('style');
+      style.textContent = '::highlight(report-mask) { color: transparent; -webkit-text-fill-color: transparent; text-shadow: none; }';
+      document.head.append(style);
+      CSS.highlights.set('report-mask', new Highlight(...ranges));
+      undo.push(() => { CSS.highlights.delete('report-mask'); style.remove(); });
     }
     if (mask === 'notes' || mask === 'cell-content') {
       const style = document.createElement('style');
