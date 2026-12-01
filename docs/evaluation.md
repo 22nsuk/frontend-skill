@@ -67,7 +67,7 @@ python -m unittest discover -s tests -p test_package_mixdog.py
 python scripts/package-mixdog.py --check-release
 ```
 
-`--check-release`는 원본·ZIP 일치와 추출된 파일을 확인하고, 고정된 Mixdog 리비전의 공식 검증기를 실행합니다. 의존성이 준비된 오프라인 환경에서는 `--check`로 원본·ZIP·추출 파일을 확인할 수 있지만 공식 검증기 실행을 대신하지는 않습니다. [생성기](../scripts/package-mixdog.py) · [배포 CI](../.github/workflows/mixdog-package.yml)
+패키지를 만들거나 검사할 때 Git 인덱스에 스킬 본문, 참조 문서 3개, `agents/openai.yaml` 중 하나라도 없으면 실패합니다. `--check-release`는 원본·ZIP 일치와 추출된 파일을 확인하고, 고정된 Mixdog 리비전의 공식 검증기를 실행합니다. 의존성이 준비된 오프라인 환경에서는 `--check`로 원본·ZIP·추출 파일을 확인할 수 있지만 공식 검증기 실행을 대신하지는 않습니다. [생성기](../scripts/package-mixdog.py) · [배포 CI](../.github/workflows/mixdog-package.yml)
 
 CI는 Ubuntu·Windows의 기존 패키징 테스트와 Linux의 타입 검사·공식 배포 검증을 실행합니다. 이 검사는 디자인 생성 품질이나 호스트의 자동 선택을 평가하지 않습니다.
 

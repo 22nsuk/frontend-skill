@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -11,6 +12,12 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE_PATH = "packages/frontend-skill-mixdog.zip"
+REQUIRED_RESOURCES = (
+    "agents/openai.yaml",
+    "references/data-and-reading.md",
+    "references/product-ui.md",
+    "references/web-pages.md",
+)
 
 
 def with_trigger(script, trigger):
@@ -47,7 +54,12 @@ class MixdogPackageTest(unittest.TestCase):
         copytree(ROOT / "node_modules/yaml", self.root / "node_modules/yaml")
         self.skill = self.root / "skills/frontend-skill"
         self.skill.mkdir(parents=True)
-        (self.skill / "SKILL.md").write_bytes(b"---\nname: frontend-skill\ndescription: Example\n---\n\nOriginal body.\n")
+        body = "".join(f"[Card]({name})\n" for name in REQUIRED_RESOURCES if name.startswith("references/"))
+        (self.skill / "SKILL.md").write_bytes(skill_with_description("Example") + body.encode("utf-8"))
+        for name in REQUIRED_RESOURCES:
+            resource = self.skill / name
+            resource.parent.mkdir(exist_ok=True)
+            resource.write_bytes(b"Fixture\n")
         (self.skill / "reference.md").write_bytes(b"First line.\nSecond line.\n")
         (self.root / ".gitattributes").write_bytes(b"* text=auto eol=lf\n")
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
@@ -102,6 +114,18 @@ class MixdogPackageTest(unittest.TestCase):
                 (self.skill / "SKILL.md").write_bytes(source)
                 subprocess.run(["git", "add", "--", "skills/frontend-skill/SKILL.md"], cwd=self.root, check=True)
                 self.assert_not_shipped(message)
+
+    def test_missing_required_staged_resource_is_not_shipped(self):
+        self.build()
+        subprocess.run(["git", "add", "--", ARCHIVE_PATH], cwd=self.root, check=True)
+        for name in REQUIRED_RESOURCES:
+            with self.subTest(name=name):
+                path = f"skills/frontend-skill/{name}"
+                subprocess.run(["git", "rm", "--cached", "--", path], cwd=self.root, check=True)
+                try:
+                    self.assert_not_shipped(name)
+                finally:
+                    subprocess.run(["git", "add", "--", path], cwd=self.root, check=True)
 
     def test_equivalent_standard_frontmatter_is_packaged(self):
         sources = [
@@ -185,15 +209,29 @@ class MixdogPackageTest(unittest.TestCase):
         self.assertEqual(self.archive.read_bytes(), b"Unstaged changes.\n")
 
     def test_release_runs_validator_on_staged_files_and_propagates_failure(self):
+        modules = self.root / "node_modules"
+        target = self.root / "shared" / "node_modules"
+        target.parent.mkdir()
+        modules.rename(target)
+        if os.name == "nt":
+            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", modules.name, target.relative_to(self.root)],
+                           cwd=self.root, check=True, capture_output=True)
+        else:
+            modules.symlink_to(target, target_is_directory=True)
         # A local upstream fixture exercises the release command without network access.
         upstream = self.root / "upstream"
         validator = upstream / "src/defaults/skills/skill-creator/scripts/validate-skill.mjs"
         validator.parent.mkdir(parents=True)
         validator.write_text(
             "import { readFileSync } from 'node:fs';\n"
-            "import { join } from 'node:path';\n"
-            "const actual = readFileSync(join(process.argv[2], 'reference.md'), 'utf8');\n"
-            "if (!actual.startsWith('First line.')) { console.error('reference rejected'); process.exitCode = 1; }\n",
+            "import { join, resolve } from 'node:path';\n"
+            "import { fileURLToPath } from 'node:url';\n"
+            "import 'yaml';\n"
+            "if (resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {\n"
+            "  const actual = readFileSync(join(process.argv[2], 'reference.md'), 'utf8');\n"
+            "  if (actual.startsWith('First line.')) console.log('reference accepted');\n"
+            "  else { console.error('reference rejected'); process.exitCode = 1; }\n"
+            "}\n",
             encoding="utf-8",
         )
         subprocess.run(["git", "init", "-q"], cwd=upstream, check=True)
@@ -211,7 +249,8 @@ class MixdogPackageTest(unittest.TestCase):
         subprocess.run(["git", "add", "--", ARCHIVE_PATH], cwd=self.root, check=True)
         (self.skill / "reference.md").write_bytes(b"Rejected reference.\n")
         self.archive.write_bytes(b"Unstaged ZIP.\n")
-        self.build("--check-release")
+        passed = self.build("--check-release")
+        self.assertIn("reference accepted", passed.stdout)
         self.assertEqual(self.archive.read_bytes(), b"Unstaged ZIP.\n")
 
         subprocess.run(["git", "add", "--", "skills"], cwd=self.root, check=True)
@@ -251,7 +290,7 @@ class MixdogPackageTest(unittest.TestCase):
         with ZipFile(self.archive) as archive:
             self.assertEqual(archive.namelist(), [
                 f"frontend-skill/{name}"
-                for name in ["SKILL.md", "a blob.bin", "empty.bin", "reference.md", "z duplicate.bin"]
+                for name in sorted(["SKILL.md", "reference.md", *blobs, *REQUIRED_RESOURCES])
             ])
             for name, data in blobs.items():
                 self.assertEqual(archive.read(f"frontend-skill/{name}"), data)

@@ -1,6 +1,6 @@
 ---
 name: frontend-skill
-description: Design or review web UIs, dashboards and reports. Adjust spacing or type. Skip backend-only work.
+description: Design or review visuals and interactions for web pages, dashboards, charts, and reports.
 ---
 
 # Frontend Skill
@@ -14,6 +14,7 @@ Identify the audience, the task they need to complete, the available material, a
 Choose the extent of work from the request and evidence:
 
 - For a review, explain findings and recommendations without editing.
+- For design advice alone, give the requested direction and explain why it fits the audience and material. Stop at that recommendation; no implementation, mockup, or rendered check is needed.
 - For a targeted refinement, address the observed issue and its direct consequences. Preserve successful surrounding choices.
 - For a redesign, reconsider organization and presentation within the authorized scope. Existing section order is not automatically a requirement.
 - For a new interface, build the information structure from the audience's task and the actual material; an audit of a nonexistent screen is unnecessary.
@@ -52,7 +53,7 @@ Concentrate the strongest contrasts of type, area, or surface where they reveal 
 
 Read only the reference sections that cover the information or behavior the user wants assessed or changed. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
 
-| Changed concern | Reference |
+| Concern under review or changed | Reference |
 | --- | --- |
 | Public-facing explanation, product evidence, page narrative, or calls to action | [Web pages](references/web-pages.md) |
 | Navigation, inputs, workflow density, interactive states, or recovery | [Product UI](references/product-ui.md) |
@@ -60,19 +61,19 @@ Read only the reference sections that cover the information or behavior the user
 
 These references refine the common guidance for the affected work. They do not add features or expand the brief.
 
-## Build and inspect the change
+## Implement or review within scope
 
 Work with the existing framework, components, assets, and delivery environment. Keep functional wiring intact. Share repeated design decisions through the project's established mechanisms rather than layering unrelated overrides. Add dependencies only when their contribution and maintenance cost make sense for this task; this skill requires no particular framework, asset collection, browser runner, or installation. Weigh added web fonts, large images, video, and heavy effects the same way: reserve their space so the layout does not shift while they load, and keep text visible before a custom font arrives.
 
 Use the tools that are available to inspect the relevant result. For a review, use read-only inspection. To verify a submission, booking, purchase, or other action with external effects, use a confirmed sandbox or local mock with test data. On a live or unknown system, stop before the first action that can change real state or send data; report where verification stopped. A mock result is not evidence of a live integration.
 
-Select checks by what changed:
+For a review, apply the checks below to what the user wants assessed, even if nothing changed. For implementation, apply them to what changed and its direct effects.
 
 - Layout or type: inspect useful wide and narrow views, unusually long content, reading order, clipping, and overlap. For [WCAG AA reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), use 320 CSS px width for vertically scrolling content or 256 CSS px height for horizontally scrolling content. Preserve information and function without two-directional scrolling, except where two-dimensional layout is necessary for meaning or use. In a wide data table, check that prose within each cell wraps so readers can follow a line without horizontal scrolling. Prefer local scrolling for parts that require two dimensions; page-level scrolling is allowed if non-excepted content still reflows. Local scrolling can satisfy reflow yet separate a row's identity from the values its reader compares; at the narrow width, check that they appear together. Check sticky or fixed bars at narrow widths, including their height when items wrap, and keep anchored targets and pop-up details visible in the viewport and clear of those bars.
 - Interactive elements: exercise the affected pointer and keyboard path, focus visibility and movement, and relevant non-success states. A screenshot does not establish working behavior. When restyling elements that scripts hide, filter, or reorder, recheck those states in each affected layout; an author `display` value overrides the `hidden` attribute.
-- **Target size.** When pointer-target size or spacing changes, check affected targets at relevant widths. A target needs a 24 by 24 CSS px area, or spacing so a 24 px diameter circle centered on its bounding box overlaps neither another target nor another undersized target's circle. Other exceptions apply when the same function has a same-page control meeting this criterion; the target is in a sentence or constrained by non-target text's line height; its size is unmodified browser output; or its presentation is essential to the information or legally required. Visual preference alone is not essential. When an invisible hit area enlarges a small or dense target, check that each target's visible center still activates it, including while a hover or active state scales it. [WCAG AA target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
-- **Text contrast.** Measure the rendered foreground/background pair when its colors change or when a size or weight change crosses the large-text threshold, including at responsive breakpoints. Account for transparency and image or gradient backgrounds. Apply the [WCAG AA text contrast criterion](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) at the resulting size and weight. Normal text needs at least 4.5:1. Large text needs at least 3:1 and starts at 18 pt at any weight or 14 pt bold, with equivalent sizes for CJK fonts. Logotype text and inactive-control text are exempt. Muted active controls still need sufficient contrast. Compare the unrounded ratio.
-- **Non-text contrast.** When a change affects a visual cue needed to identify a control or its state, or to understand a graphic, measure its contrast against adjacent colors. An input border that is the only cue identifying the field, a custom indicator of keyboard focus, or marks needed to read a chart must reach at least 3:1. Exemptions include inactive controls, unmodified browser controls, and graphics whose specific presentation is essential. [WCAG AA non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+- **Target size.** Check the size and spacing of in-scope pointer targets at relevant widths. A target needs a 24 by 24 CSS px area, or spacing so a 24 px diameter circle centered on its bounding box overlaps neither another target nor another undersized target's circle. Other exceptions apply when the same function has a same-page control meeting this criterion; the target is in a sentence or constrained by non-target text's line height; its size is unmodified browser output; or its presentation is essential to the information or legally required. Visual preference alone is not essential. When an invisible hit area enlarges a small or dense target, check that each target's visible center still activates it, including while a hover or active state scales it. [WCAG AA target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
+- **Text contrast.** Measure the rendered foreground/background pair for text under contrast review, after color changes, or when a size or weight change crosses the large-text threshold, including at responsive breakpoints. Account for transparency and image or gradient backgrounds. Apply the [WCAG AA text contrast criterion](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) at the resulting size and weight. Normal text needs at least 4.5:1. Large text needs at least 3:1 and starts at 18 pt at any weight or 14 pt bold, with equivalent sizes for CJK fonts. Logotype text and inactive-control text are exempt. Muted active controls still need sufficient contrast. Compare the unrounded ratio.
+- **Non-text contrast.** For in-scope visual cues needed to identify a control or its state, or to understand a graphic, measure contrast against adjacent colors. An input border that is the only cue identifying the field, a custom indicator of keyboard focus, or marks needed to read a chart must reach at least 3:1. Exemptions include inactive controls, unmodified browser controls, and graphics whose specific presentation is essential. [WCAG AA non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 - **Themes and forced colors.** Run each affected contrast check in every supported color theme, including when a change in text size or weight crosses the large-text threshold. In forced-colors mode, such as a Windows contrast theme, confirm that focus indicators, control boundaries, and selected or error states still appear. With the default `forced-color-adjust: auto`, browsers suppress box shadows and can override background cues. For components that handle forced colors themselves, check the rendered cue against the user's palette. Browser developer tools can emulate the mode.
 - Media or motion: inspect meaningful states, reduced-motion behavior when affected, the layout while added media or fonts load, and a useful result when a required resource or effect is unavailable.
 - Data presentation or output: check the displayed meaning against the source and inspect the requested reading or export path.
@@ -81,4 +82,4 @@ Open the result the way its audience will receive it. For a new design or redesi
 
 For a **review**, stop after reporting each material finding, its evidence, and the recommended change. Do not apply fixes or change files or settings. For **implementation**, correct in-scope failures, recheck the affected result, and deliver the artifact with the important changes and preserved behavior. Flag out-of-scope faults instead of fixing them.
 
-In either mode, distinguish checks performed from checks unavailable. Report material limits without calling a missing check passed. Do not keep revising for marginal ornament or put production notes in the interface.
+For reviews and implementations, distinguish checks performed from checks unavailable. Report material limits without calling a missing check passed. Do not keep revising for marginal ornament or put production notes in the interface.

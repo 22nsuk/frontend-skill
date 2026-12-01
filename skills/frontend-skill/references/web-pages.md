@@ -1,6 +1,6 @@
 # Web pages
 
-Use this reference when designing how a public page explains an offering, establishes relevance, or leads to an action. Apply the portions that match the brief, including editorial, community, and informational sites that have no sales objective.
+Use this reference when reviewing or designing how a public page explains an offering, establishes relevance, or leads to an action. Apply the portions that match the brief, including editorial, community, and informational sites that have no sales objective.
 
 ## Build a useful sequence
 
@@ -28,4 +28,4 @@ Check destinations and distinguish a working integration from a demonstrator. Do
 
 ## Inspect the page as a visitor
 
-Follow the intended reading route and its main links at the relevant display sizes. Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. Limit additional inspection to the changed material and concrete risks.
+Follow the intended reading route and its main links at the relevant display sizes. Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. Limit additional inspection to the material under review or changed and its concrete risks.

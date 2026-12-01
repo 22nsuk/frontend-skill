@@ -1,6 +1,6 @@
 # Product interface changes
 
-Use this reference when an edit affects input, navigation, retained state, submission, cancellation, or recovery. Select it by the behavior that changes, regardless of the page's label. Keep the work proportional to the requested change.
+Use this reference when reviewing or changing input, navigation, retained state, submission, cancellation, or recovery. Select it by the behavior in scope, regardless of the page's label.
 
 ## Preserve the working path
 
@@ -28,8 +28,8 @@ Use this reference when an edit affects input, navigation, retained state, submi
 - Keep displayed and effective values aligned, including defaults, filters, units, selected items, and disabled choices. When the browser or application restores input or selections in the affected view, synchronize dependent results and status with the current effective values. Preserve existing reset and retention behavior; this does not require adding persistence.
 - A visible cancellation control must have a defined effect; do not imply that it reverses completed work.
 
-## Check the changed behavior
+## Check the behavior in scope
 
-When a submission changes, try its established keyboard and pointer paths with valid input. Check that client-side validation still blocks the inputs it previously rejected and that server-side errors reach the user. After a recoverable failure in the sandbox or local mock, retry with the retained input. Confirm that the retry produces a single submission and that the displayed state reflects the response. Compare the test request's method, destination, encoding, and field values with the existing contract. For a navigation layout change, activate the destination at the affected width using the available menu or scrolling interaction.
+For a submission review, inspect the contract and existing evidence without sending data; identify any outcome they do not establish. After a submission change, try its established keyboard and pointer paths with valid test input in a confirmed sandbox or local mock. Check that client-side validation still blocks the inputs it previously rejected and that server-side errors reach the user. After a recoverable failure, retry with the retained input. Confirm that the retry produces a single submission and that the displayed state reflects the response. Compare the test request's method, destination, encoding, and field values with the existing contract. For a navigation layout check, use the available menu or scrolling interaction to reach the destination at the relevant width.
 
 For an illustrative product preview, make simulated behavior and sample data clear. Inspect its presentation and any implemented interactions, but do not treat a convincing mockup as evidence of persistence, permissions, or service integration.

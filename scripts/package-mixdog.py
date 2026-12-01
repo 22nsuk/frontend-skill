@@ -16,7 +16,14 @@ SCRIPT = Path(__file__).resolve()
 ROOT = SCRIPT.parents[1]
 SOURCE = ROOT / "skills" / "frontend-skill"
 OUTPUT = ROOT / "packages" / "frontend-skill-mixdog.zip"
-TRIGGER = "Design/review pages, UIs, charts, reports. Skip backend-only"
+TRIGGER = "Design/review visuals and interactions: UIs, charts, reports"
+REQUIRED_FILES = (
+    "SKILL.md",
+    "agents/openai.yaml",
+    "references/data-and-reading.md",
+    "references/product-ui.md",
+    "references/web-pages.md",
+)
 MANIFEST_HELPER = SCRIPT.with_name("mixdog-manifest.mjs")
 UPSTREAM = "https://github.com/tribgames/mixdog.git"
 UPSTREAM_REVISION = "8382c929c3d7ae5c6692136c67c63be821838bc0"
@@ -93,8 +100,8 @@ def extract_verified(staged_zip: bytes, destination: Path) -> None:
 
 
 def validate_release(staged_zip: bytes) -> None:
-    # The upstream ES modules resolve the same locked yaml from our node_modules.
-    with TemporaryDirectory(dir=ROOT / "node_modules") as tmp:
+    # Keep the validator's CLI path canonical even when node_modules is a junction.
+    with TemporaryDirectory(dir=ROOT) as tmp:
         upstream = Path(tmp) / "mixdog"
         extracted = Path(tmp) / "package"
         extract_verified(staged_zip, extracted)
@@ -148,8 +155,9 @@ def build(*, check_only: bool = False, release: bool = False) -> None:
                 raise ValueError(f"Expected a regular skill file: {name}")
             files[name] = oid
         check_install_paths(files)
-        if "SKILL.md" not in files:
-            raise ValueError("The standard SKILL.md must be in the Git index")
+        for required in REQUIRED_FILES:
+            if required not in files:
+                raise SystemExit(f"Missing required staged skill file: {required}")
         if not check_only:
             OUTPUT.parent.mkdir(exist_ok=True)
         # Build beside the destination for atomic replacement, or outside the checkout for a check.
