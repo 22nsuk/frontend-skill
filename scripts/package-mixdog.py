@@ -101,7 +101,7 @@ def extract_verified(staged_zip: bytes, destination: Path) -> None:
 
 def validate_release(staged_zip: bytes) -> None:
     # Keep the validator's CLI path canonical even when node_modules is a junction.
-    with TemporaryDirectory(dir=ROOT) as tmp:
+    with TemporaryDirectory(dir=ROOT, prefix=".mixdog-release-") as tmp:
         upstream = Path(tmp) / "mixdog"
         extracted = Path(tmp) / "package"
         extract_verified(staged_zip, extracted)
