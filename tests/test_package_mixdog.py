@@ -109,6 +109,8 @@ class FixtureIsolationTest(unittest.TestCase):
         env = dict(os.environ, GIT_DIR=str(caller / ".git"), GIT_WORK_TREE=str(caller),
                    GIT_INDEX_FILE=str(caller / "caller.index"), GIT_CONFIG_COUNT="1",
                    GIT_CONFIG_KEY_0="fixture.empty", GIT_CONFIG_VALUE_0="")
+        # GIT_CONFIG restricts git config to a file, hiding the caller setting above.
+        env.pop("GIT_CONFIG", None)
         result = subprocess.run(
             [sys.executable, "-c", "from test_package_mixdog import FixtureIsolationTest as T; T.build_with_caller_settings()"],
             cwd=Path(__file__).parent, env=env, capture_output=True, text=True,
