@@ -176,7 +176,7 @@ class MixdogPackageTest(MixdogPackageFixture):
     def test_staged_codex_interface_is_packaged_verbatim(self):
         staged = (
             b"interface:\n  display_name: On\n  short_description: '123'\n"
-            b"  default_prompt: >-\n    Use $frontend-skill\n    to design a page.\n"
+            b"  default_prompt: !!str >-\n    Use $frontend-skill\n    to design a page.\n"
         )
         self.codex.write_bytes(staged)
         self.git("add", "--", self.codex)
@@ -194,6 +194,10 @@ class MixdogPackageTest(MixdogPackageFixture):
             (json.dumps(CODEX_FIELDS).encode(), "interface"),
             (b"interface: []", "interface"),
         ]
+        for tagged_value in [b"!!map Frontend Skill", b"!!int 12x"]:
+            staged = (b"interface:\n  display_name: " + tagged_value +
+                      b"\n  short_description: Design\n  default_prompt: Help\n")
+            cases.append((staged, "Unresolved tag"))
         for key, value in [("display_name", None), ("short_description", 32), ("default_prompt", " \n\t")]:
             fields = dict(CODEX_FIELDS)
             if value is None:

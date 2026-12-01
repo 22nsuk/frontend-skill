@@ -74,7 +74,14 @@ function generate(source, trigger, yaml) {
  * @param {Yaml} yaml
  */
 function validateCodex(source, yaml) {
-  const fields = yaml.parse(source)?.interface;
+  const document = yaml.parseDocument(source);
+  if (document.errors.length) throw document.errors[0];
+  for (const warning of document.warnings) {
+    // An unresolved tag can otherwise become an ordinary string in toJS().
+    if (warning.code === 'TAG_RESOLVE_FAILED') throw warning;
+    process.emitWarning(warning);
+  }
+  const fields = document.toJS()?.interface;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
     throw new Error('interface must be a mapping');
   }
