@@ -35,17 +35,19 @@ README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evalua
 
 상위 `skills` 폴더가 없으면 만드세요. `~`는 사용자 홈, `<프로젝트>`는 사용할 프로젝트, `<Mixdog 데이터 폴더>`는 사용 중인 Mixdog의 데이터 위치입니다.
 
-| 호스트 | 설치할 폴더 (범위 하나만 선택) | 새 세션에서 확인 |
-| --- | --- | --- |
-| [Codex CLI / IDE](https://developers.openai.com/codex/skills/) | `<프로젝트>/.agents/skills/frontend-skill/` 또는 `~/.agents/skills/frontend-skill/` | `/skills` 목록에서 찾고, `$frontend-skill 이 화면을 검토해줘`로 호출 |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `<프로젝트>/.claude/skills/frontend-skill/` 또는 `~/.claude/skills/frontend-skill/` | `/` 메뉴에서 찾고, `/frontend-skill 이 화면을 검토해줘`로 호출 |
-| Mixdog | `<Mixdog 데이터 폴더>/skills/frontend-skill/` (사용자 전체, 기본값은 `~/.mixdog/data/skills/frontend-skill/`) | 새 대화에서 `$frontend-skill 이 화면을 검토해줘`로 호출하고 스킬 로드 기록 확인 |
+| 호스트 | 설치할 폴더 (범위 하나만 선택) | 목록에서 찾기 | 요청 앞에 붙일 호출 표기 |
+| --- | --- | --- | --- |
+| [Codex CLI / IDE](https://developers.openai.com/codex/skills/) | `<프로젝트>/.agents/skills/frontend-skill/` 또는 `~/.agents/skills/frontend-skill/` | `/skills` 목록 | `$frontend-skill` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `<프로젝트>/.claude/skills/frontend-skill/` 또는 `~/.claude/skills/frontend-skill/` | `/` 메뉴 | `/frontend-skill` |
+| Mixdog | `<Mixdog 데이터 폴더>/skills/frontend-skill/` (사용자 전체, 기본값은 `~/.mixdog/data/skills/frontend-skill/`) | 가용 스킬 목록(볼 수 있는 경우) | `$frontend-skill` |
 
 복사한 경로 바로 아래에 `SKILL.md`, `references/`, `agents/`가 있어야 합니다. 기존 동명 스킬이 있으면 덮어쓰기 전에 내용을 비교하세요. 저장소를 복제하는 것만으로 각 호스트에 설치되지는 않습니다. 별도 플러그인이나 패키지 설치는 필요하지 않습니다.
 
+목록에 표시되는 것은 발견의 근거이지 로드의 근거가 아닙니다. 이름을 붙여 호출할 때나 생략할 때나 실제로 로드되었는지는 호스트의 실행 기록에서 확인합니다.
+
 일상적인 요청에는 이름을 붙이지 않아도 됩니다. Codex와 Claude Code는 표준 원본의 `description`으로 스킬을 선택합니다. Mixdog가 모델에 보여 주는 선택 문구는 ZIP의 `SKILL.md` 최상위 `when_to_use`에 들어 있습니다. [Claude Code 필드 설명](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Mixdog 스킬 목록 형식](https://github.com/tribgames/mixdog/blob/8382c929c3d7ae5c6692136c67c63be821838bc0/src/defaults/skills/skill-creator/references/design.md#listing-line)
 
-자동 선택 여부는 이름을 생략한 요청으로 확인합니다. 아래 예시는 세 호스트에서 모두 사용할 수 있습니다.
+[호스트 확인 절차](docs/evaluation.md#호스트-확인)는 발견, 명시 호출, 이름 없는 시각 요청과 유사한 비시각 조회를 각각 앞선 확인에 노출되지 않은 새 세션에서 다룹니다. 아래는 이름을 생략한 시각 요청 예시이며, 호스트 실행 결과가 아닙니다.
 
 ```text
 이 화면의 표와 검색 영역을 다듬어줘.

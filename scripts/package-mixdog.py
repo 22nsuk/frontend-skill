@@ -30,12 +30,10 @@ UPSTREAM_REVISION = "8382c929c3d7ae5c6692136c67c63be821838bc0"
 VALIDATOR = "src/defaults/skills/skill-creator/scripts/validate-skill.mjs"
 
 
-def mixdog_manifest(document: bytes) -> bytes:
-    # Keep arbitrary trigger text (including control characters) out of OS arguments.
-    payload = json.dumps(TRIGGER).encode("ascii") + b"\n" + document
+def run_yaml_helper(name: str, payload: bytes) -> bytes:
     try:
         result = run(
-            ["node", MANIFEST_HELPER, SOURCE.name], cwd=ROOT, input=payload, stdout=PIPE,
+            ["node", MANIFEST_HELPER, SOURCE.name, name], cwd=ROOT, input=payload, stdout=PIPE,
         )
     except FileNotFoundError:
         raise SystemExit("Packaging requires Node.js and the dependencies installed by npm ci.") from None
@@ -173,7 +171,10 @@ def build(*, check_only: bool = False, release: bool = False) -> None:
                     if data is None:
                         raise SystemExit(f"Missing staged skill blob: {name}")
                     if name == "SKILL.md":
-                        data = mixdog_manifest(data)
+                        # Keep arbitrary trigger text (including control characters) out of OS arguments.
+                        data = run_yaml_helper(name, json.dumps(TRIGGER).encode("ascii") + b"\n" + data)
+                    elif name == "agents/openai.yaml":
+                        run_yaml_helper(name, data)
                     archive.writestr(entry, data)
             if check_only:
                 staged_zip = check_staged_zip(batch, tree, rebuilt)

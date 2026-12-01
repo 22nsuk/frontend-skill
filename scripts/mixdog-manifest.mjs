@@ -69,14 +69,37 @@ function generate(source, trigger, yaml) {
   return source.slice(0, start) + added + source.slice(start);
 }
 
+/**
+ * @param {string} source
+ * @param {Yaml} yaml
+ */
+function validateCodex(source, yaml) {
+  const fields = yaml.parse(source)?.interface;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+    throw new Error('interface must be a mapping');
+  }
+  for (const key of ['display_name', 'short_description', 'default_prompt']) {
+    const value = fields[key];
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new Error(`interface.${key} must be a nonempty string`);
+    }
+  }
+}
+
+const name = process.argv[3];
 try {
+  const yaml = loadYaml();
   const input = readFileSync(0);
-  const separator = input.indexOf(0x0a);
-  /** @type {unknown} */
-  const trigger = JSON.parse(input.toString('ascii', 0, separator));
-  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(input.subarray(separator + 1));
-  process.stdout.write(generate(source, trigger, loadYaml()));
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+  if (name === 'agents/openai.yaml') {
+    validateCodex(decoder.decode(input), yaml);
+  } else {
+    const separator = input.indexOf(0x0a);
+    /** @type {unknown} */
+    const trigger = JSON.parse(input.toString('ascii', 0, separator));
+    process.stdout.write(generate(decoder.decode(input.subarray(separator + 1)), trigger, yaml));
+  }
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  console.error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
   process.exitCode = 1;
 }
