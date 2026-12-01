@@ -1,3 +1,4 @@
 /node_modules/
+/.mixdog-release-*/
 # Created by the Mixdog host when it opens this folder.
 /.mixdog/
