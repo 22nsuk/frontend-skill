@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const folder = process.argv[2];
-const frontmatterPattern = /^(?:\uFEFF)?---[ \t]*(\r?\n)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const frontmatterPattern = /^---[ \t]*(\r?\n)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
 /** @returns {Yaml} */
 function loadYaml() {
@@ -45,6 +45,7 @@ function parseFrontmatter(yaml, header) {
  * @param {Yaml} yaml
  */
 function generate(source, trigger, yaml) {
+  if (source.startsWith('\uFEFF')) throw new Error('Save the source SKILL.md as UTF-8 without BOM so Codex can discover it');
   const match = frontmatterPattern.exec(source);
   if (!match) throw new Error('SKILL.md must start with YAML frontmatter closed by a --- line');
   const [, newline, header] = match;
@@ -115,6 +116,9 @@ function validateCodex(source, yaml) {
     if (typeof value !== 'string' || !/[^\p{White_Space}\uFEFF]/u.test(value)) {
       throw new Error(`interface.${key} must be a nonempty string`);
     }
+  }
+  if (Object.hasOwn(fields, 'brand_color') && typeof fields.brand_color !== 'string') {
+    throw new Error('interface.brand_color must be a string when provided');
   }
 }
 
