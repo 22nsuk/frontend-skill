@@ -20,7 +20,9 @@ A shared unit alone does not justify a common scale, ranking, or total. Group va
 
 Then choose a representation for the reader's question: tables for exact lookup, aligned bars or dots for magnitude, and lines for change across an ordered interval. Use equal-size small multiples when separate panels clarify repeated comparisons; share scales for comparable magnitudes, and disclose necessary scale differences. Use sparklines for compact trend scanning only when the measure, time span, and units remain available nearby.
 
-Provide meaningful axis labels, units, and series identification. Explain truncated or unusual scales. Prefer direct labels when they remain readable; otherwise provide a clear legend. Supplement color with text, position, shape, or line style so identification survives color loss. Keep labels and data associations intact on narrow screens.
+Choose axis limits for the reader's comparison and actual data range, retaining meaningful baselines and any fixed scale needed across views or periods. Position marks, ticks, and reference lines from the same scale; keep that scale and the data associations understandable when panels stack on narrow screens. Provide meaningful axis labels, units, and series identification, and explain truncated or unusual scales. Prefer direct labels when they remain readable; otherwise provide a clear legend. Supplement color with text, position, shape, or line style so identification survives color loss.
+
+For dense or repeated observations, inspect mark and label bounds at the intended plot widths. If overlap hides the number or identity of observations, separate marks along a direction that carries no data, expose coincident counts, or choose a representation that still answers the reader's question. Preserve positions on meaningful axes and do not silently omit outliers to create space. Do not treat a lookup table as a remedy for a distribution that hides its density.
 
 On a narrow screen, keep each record's identity in view with the values its reader compares. A compact table may suit a comparison across records, but column count alone does not establish fit. Unless the actual labels, values, and qualifications have been shown to fit at the intended width, make the recommendation conditional: if long plan names or fee conditions push comparable prices apart, group prices by fee type and label each with its plan.
 
@@ -30,7 +32,7 @@ When a heading or summary characterizes a set, such as its spread, breadth, or e
 
 Where filters affect only part of a view, name the scope where readers see the figures: for example, “All locations” above a fixed summary and “Matching locations” above a filtered table. Keep a report-wide summary tied to the full set even when no rows match. A summary of matching records, by contrast, should follow the applied filters.
 
-When adapting a reference's comparison or annotation layout, connect it to an actual question in the report. For example, two comparable observations can share a row with their dates, units, difference, and source access, keeping qualifications beside the affected values. Do not invent intervening observations to reproduce a reference's curve. Reuse an existing clear comparison when a new overview would only duplicate it; check whether added prominence displaces more useful reading or navigation.
+When adapting a reference's comparison or annotation layout, connect it to an actual question in the report. For example, two comparable observations can share a row with their dates, units, difference, and source access, keeping qualifications beside the affected values. Do not invent intervening observations to reproduce a reference's curve.
 
 When reviewing or changing a chart, ask its reader's question without looking at the graphic. For a trend, expose a text summary with the series, period, direction, and any exception that changes the conclusion. For exact lookup, provide accessible values with their row and column labels and units (for example, a semantic data table). Reuse an equivalent already on the page and preserve its semantic structure. Make clear which chart it describes and how to reach it through names, grouping, reading order, or supported relationships. Check that the complete answer is reachable without hover or sight and agrees with the source; a chart title or trend summary alone does not provide exact values.
 
@@ -41,6 +43,8 @@ When hover reveals a mark's details, show them promptly beside the mark and with
 ## Support continuous reading
 
 Give headings, summaries, body text, annotations, and references distinct roles. Keep the main argument readable in sequence. Keep conditions that change a conclusion beside that conclusion, including relevant uncertainty. Place source access near the claim or figure it supports.
+
+When adding or enlarging a summary or visualization, assess coverage separately from visual density. Within the brief and available material, keep the reader's important questions answerable with the evidence or explanation they need. Reuse an existing clear comparison when a new overview only repeats it, and reduce repeated framing before compressing useful detail. Keep needed navigation reachable. Distinguish a gap in the available material from a layout problem; do not fill it with unsupported content.
 
 Use progressive disclosure for secondary calculations, examples, or background when it reduces interruption. Keep disclosure summaries meaningful and source access discoverable. Do not hide essential qualifications or replace a document's reading flow with an invented control panel.
 
