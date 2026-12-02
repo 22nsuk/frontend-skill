@@ -182,7 +182,7 @@ class MixdogPackageTest(MixdogPackageFixture):
         staged = (
             b"interface:\n  display_name: On\n  short_description: '123'\n"
             b"  default_prompt: !!str >-\n    Use $frontend-skill\n    to design a page.\n"
-            b'  sample: "escaped \\0 and \\e, quoted DEL \x7f"\n'
+            b'other: !example "escaped \\0, \\e and \\x7f"\n'
         )
         self.codex.write_bytes(staged)
         self.git("add", "--", self.codex)
@@ -200,14 +200,13 @@ class MixdogPackageTest(MixdogPackageFixture):
             (json.dumps(CODEX_FIELDS).encode(), "interface"),
             (b"interface: []", "interface"),
         ]
-        for raw in [b"\x1b", b"\x00"]:
+        for raw in [b"\x1b", b"\x00", b"\x7f"]:
             cases.append((valid.replace(b"Example UI", b"Example" + raw + b" UI"), "non-printable"))
-        cases.append((valid + b"\n# comment with DEL \x7f\n", "non-printable"))
         for tagged_value in [b"!!map Frontend Skill", b"!!int 12x"]:
             staged = (b"interface:\n  display_name: " + tagged_value +
                       b"\n  short_description: Design\n  default_prompt: Help\n")
-            cases.append((staged, "Unresolved tag"))
-        for key, value in [("display_name", None), ("short_description", 32), ("default_prompt", " \n\t")]:
+            cases.append((staged, "interface.display_name"))
+        for key, value in [("display_name", None), ("short_description", 32), ("default_prompt", " \n\t\u0085")]:
             fields = dict(CODEX_FIELDS)
             if value is None:
                 del fields[key]

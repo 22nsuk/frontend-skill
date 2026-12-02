@@ -73,36 +73,22 @@ function generate(source, trigger, yaml) {
  * @param {string} source
  * @param {Yaml} yaml
  */
-function checkYamlCharacters(source, yaml) {
-  // YAML 1.2 §5.1 allows tab, LF and CR among the raw C0 controls.
-  if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(source)) {
-    throw new Error('YAML contains a non-printable character; use an escape in a double-quoted scalar');
-  }
-  // For JSON compatibility, these characters are allowed inside quoted scalars.
-  const onlyInQuotes = /[\x7f-\x84\x86-\x9f\ufffe\uffff]/u;
-  if (!onlyInQuotes.test(source)) return;
-  let scalarContent = false;
-  for (const token of new yaml.Lexer().lex(source)) {
-    const type = scalarContent ? 'scalar' : yaml.CST.tokenType(token);
-    if (onlyInQuotes.test(token) && type !== 'double-quoted-scalar' && type !== 'single-quoted-scalar') {
-      throw new Error('YAML contains a non-printable character outside a quoted scalar');
-    }
-    scalarContent = token === yaml.CST.SCALAR;
-  }
-}
-
-/**
- * @param {string} source
- * @param {Yaml} yaml
- */
 function validateCodex(source, yaml) {
-  checkYamlCharacters(source, yaml);
+  // Codex rejects raw non-printable characters even inside quotes. Escapes are valid.
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u.test(source)) {
+    throw new Error('YAML contains a non-printable character');
+  }
   const document = yaml.parseDocument(source);
   if (document.errors.length) throw document.errors[0];
-  for (const warning of document.warnings) {
-    // An unresolved tag can otherwise become an ordinary string in toJS().
-    if (warning.code === 'TAG_RESOLVE_FAILED') throw warning;
-    process.emitWarning(warning);
+  if (document.warnings.some(warning => warning.code === 'TAG_RESOLVE_FAILED')) {
+    // A parser fallback must not satisfy a required string, including through an alias.
+    yaml.visit(document, {
+      Scalar(_, node) {
+        if (typeof node.value === 'string' && node.tag && node.tag !== '!' && node.tag !== 'tag:yaml.org,2002:str') {
+          node.value = null;
+        }
+      }
+    });
   }
   const fields = document.toJS()?.interface;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
@@ -110,7 +96,7 @@ function validateCodex(source, yaml) {
   }
   for (const key of ['display_name', 'short_description', 'default_prompt']) {
     const value = fields[key];
-    if (typeof value !== 'string' || !value.trim()) {
+    if (typeof value !== 'string' || !/[^\p{White_Space}\uFEFF]/u.test(value)) {
       throw new Error(`interface.${key} must be a nonempty string`);
     }
   }
