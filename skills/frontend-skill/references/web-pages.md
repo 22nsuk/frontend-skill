@@ -8,7 +8,7 @@ Start from the questions a visitor needs answered: what this is, whether it is r
 
 Compose the opening with enough context to orient the visitor and an appropriate next step. Its height follows the material and device. A large image, compact introduction, article opening, or comparison table can each be appropriate. Do not reserve a full screen or introduce an oversized headline simply because the page has a beginning.
 
-Use section boundaries to mark a change of question or subject. Remove repeated introductions and empty framing while retaining qualifications and useful detail. Short pages do not need a fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
+Use section boundaries to mark a change of question or subject. Remove repeated introductions and empty framing. Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence. Short pages do not need a fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
 
 ## Make the subject visible
 
