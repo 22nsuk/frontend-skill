@@ -51,6 +51,8 @@ class MixdogPackageFixture(unittest.TestCase):
         self.root = Path(tmp.name)
         local_names = subprocess.check_output(["git", "rev-parse", "--local-env-vars"],
                                               cwd=self.root, text=True).splitlines()
+        # Git omits this receive-hook variable from --local-env-vars.
+        local_names.append("GIT_QUARANTINE_PATH")
         self.env = {k: v for k, v in os.environ.items() if k not in local_names}
         self.script = self.root / "scripts/package-mixdog.py"
         self.script.parent.mkdir()
@@ -91,6 +93,7 @@ class FixtureIsolationTest(unittest.TestCase):
         fixture = MixdogPackageFixture()
 
         def check_caller():
+            fixture.assertEqual(os.environ["GIT_QUARANTINE_PATH"], os.environ["GIT_WORK_TREE"])
             value = subprocess.check_output(["git", "config", "--get", "fixture.empty"],
                                             cwd=os.environ["GIT_WORK_TREE"], text=True)
             fixture.assertEqual(value, "\n")
@@ -107,8 +110,8 @@ class FixtureIsolationTest(unittest.TestCase):
     def test_fixture_stages_and_builds_without_writing_caller_repository(self):
         caller = Path(self.enterContext(TemporaryDirectory()))
         env = dict(os.environ, GIT_DIR=str(caller / ".git"), GIT_WORK_TREE=str(caller),
-                   GIT_INDEX_FILE=str(caller / "caller.index"), GIT_CONFIG_COUNT="1",
-                   GIT_CONFIG_KEY_0="fixture.empty", GIT_CONFIG_VALUE_0="")
+                   GIT_INDEX_FILE=str(caller / "caller.index"), GIT_QUARANTINE_PATH=str(caller),
+                   GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="fixture.empty", GIT_CONFIG_VALUE_0="")
         # GIT_CONFIG restricts git config to a file, hiding the caller setting above.
         env.pop("GIT_CONFIG", None)
         result = subprocess.run(
@@ -179,6 +182,7 @@ class MixdogPackageTest(MixdogPackageFixture):
         staged = (
             b"interface:\n  display_name: On\n  short_description: '123'\n"
             b"  default_prompt: !!str >-\n    Use $frontend-skill\n    to design a page.\n"
+            b'  sample: "escaped \\0 and \\e, quoted DEL \x7f"\n'
         )
         self.codex.write_bytes(staged)
         self.git("add", "--", self.codex)
@@ -196,6 +200,9 @@ class MixdogPackageTest(MixdogPackageFixture):
             (json.dumps(CODEX_FIELDS).encode(), "interface"),
             (b"interface: []", "interface"),
         ]
+        for raw in [b"\x1b", b"\x00"]:
+            cases.append((valid.replace(b"Example UI", b"Example" + raw + b" UI"), "non-printable"))
+        cases.append((valid + b"\n# comment with DEL \x7f\n", "non-printable"))
         for tagged_value in [b"!!map Frontend Skill", b"!!int 12x"]:
             staged = (b"interface:\n  display_name: " + tagged_value +
                       b"\n  short_description: Design\n  default_prompt: Help\n")

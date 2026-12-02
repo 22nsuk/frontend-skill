@@ -73,7 +73,30 @@ function generate(source, trigger, yaml) {
  * @param {string} source
  * @param {Yaml} yaml
  */
+function checkYamlCharacters(source, yaml) {
+  // YAML 1.2 §5.1 allows tab, LF and CR among the raw C0 controls.
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(source)) {
+    throw new Error('YAML contains a non-printable character; use an escape in a double-quoted scalar');
+  }
+  // For JSON compatibility, these characters are allowed inside quoted scalars.
+  const onlyInQuotes = /[\x7f-\x84\x86-\x9f\ufffe\uffff]/u;
+  if (!onlyInQuotes.test(source)) return;
+  let scalarContent = false;
+  for (const token of new yaml.Lexer().lex(source)) {
+    const type = scalarContent ? 'scalar' : yaml.CST.tokenType(token);
+    if (onlyInQuotes.test(token) && type !== 'double-quoted-scalar' && type !== 'single-quoted-scalar') {
+      throw new Error('YAML contains a non-printable character outside a quoted scalar');
+    }
+    scalarContent = token === yaml.CST.SCALAR;
+  }
+}
+
+/**
+ * @param {string} source
+ * @param {Yaml} yaml
+ */
 function validateCodex(source, yaml) {
+  checkYamlCharacters(source, yaml);
   const document = yaml.parseDocument(source);
   if (document.errors.length) throw document.errors[0];
   for (const warning of document.warnings) {
