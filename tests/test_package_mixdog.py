@@ -235,6 +235,20 @@ class MixdogPackageTest(MixdogPackageFixture):
         self.git("add", "--", self.codex)
         self.assert_not_shipped("surrogate escape")
 
+    def test_codex_reads_direct_aliases_but_does_not_inherit_merged_fields(self):
+        common = b"common: &common " + json.dumps(CODEX_FIELDS).encode() + b"\n"
+        self.codex.write_bytes(common + b"interface: *common\n")
+        self.git("add", "--", self.codex)
+        self.build()
+        self.git("add", "--", ARCHIVE_PATH)
+        self.build("--check")
+
+        for directive, key in [(b"%YAML 1.1\n---\n", b"<<"), (b"", b"!!merge <<")]:
+            with self.subTest(key=key):
+                self.codex.write_bytes(directive + common + b"interface:\n  " + key + b": *common\n")
+                self.git("add", "--", self.codex)
+                self.assert_not_shipped("interface.display_name")
+
     def test_equivalent_standard_frontmatter_is_packaged(self):
         sources = [
             b"---\nname: frontend-skill\ndescription: On\n---\n\nBody.\n",

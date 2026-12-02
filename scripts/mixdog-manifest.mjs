@@ -78,7 +78,15 @@ function validateCodex(source, yaml) {
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u.test(source)) {
     throw new Error('YAML contains a non-printable character');
   }
-  const document = yaml.parseDocument(source);
+  // Codex resolves aliases but does not import fields through merge keys.
+  // Omit the implicit YAML 1.1 merge tag and keep explicit !!merge as an inert scalar.
+  const mergeTag = { tag: 'tag:yaml.org,2002:merge', resolve: Symbol };
+  const document = yaml.parseDocument(source, {
+    customTags: tags => [
+      ...tags.filter(tag => typeof tag === 'string' ? tag !== 'merge' : tag.tag !== mergeTag.tag),
+      mergeTag
+    ]
+  });
   if (document.errors.length) throw document.errors[0];
   const hasUnresolvedTag = document.warnings.some(warning => warning.code === 'TAG_RESOLVE_FAILED');
   yaml.visit(document, {
