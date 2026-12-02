@@ -16,7 +16,9 @@ Format numbers consistently within each semantic field. Choose precision, separa
 
 Choose the measure before the chart. If the reader asks about total volume, lead with totals. If they ask about pace, compare rates on the same basis, such as completions per operating day, and show the original counts and denominators with their units. If a denominator is unknown or zero, show what is known without inferring a rate from the total.
 
-Then choose a representation for the reader's question: tables for exact lookup, aligned bars or dots for magnitude, and lines for change across an ordered interval. Use equal-size small multiples when separate panels clarify repeated comparisons; share scales when comparing magnitude, and disclose necessary scale differences. Use sparklines for compact trend scanning only when the measure, time span, and units remain available nearby.
+A shared unit alone does not justify a common scale, ranking, or total. Group values by what they measure and what the reader needs to compare. Two teams' resolved tickets can count toward one total for the period if each ticket is counted once; the number of replies they sent is a separate measure.
+
+Then choose a representation for the reader's question: tables for exact lookup, aligned bars or dots for magnitude, and lines for change across an ordered interval. Use equal-size small multiples when separate panels clarify repeated comparisons; share scales for comparable magnitudes, and disclose necessary scale differences. Use sparklines for compact trend scanning only when the measure, time span, and units remain available nearby.
 
 Provide meaningful axis labels, units, and series identification. Explain truncated or unusual scales. Prefer direct labels when they remain readable; otherwise provide a clear legend. Supplement color with text, position, shape, or line style so identification survives color loss. Keep labels and data associations intact on narrow screens.
 
