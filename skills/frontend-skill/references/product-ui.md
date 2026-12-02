@@ -12,6 +12,7 @@ Use this reference for decisions about task layout, input, navigation, retained 
 
 - For a new screen, identify what the user works on and what they need to do next. If they handle one item at a time, group the selected item, the context needed to act, and the action itself; keep the next item easy to reach. Lead with an overview instead when the task is to compare items or decide which one needs attention.
 - Set density according to the work: comparison needs nearby values, repeated editing needs predictable controls, and occasional decisions need clear context. Preserve useful information rather than hiding it merely to simplify the composition.
+- On a narrow screen, if users refine a filter by checking which items match, keep the controls inline with the results or show the relevant matches inside the panel. They should not have to close and reopen it after each edit. A separate dialog can suit choices users make together without consulting the results. Preserve whether edits take effect immediately or only on Apply.
 - Distinguish the current action from alternatives. Place consequences and relevant constraints where the decision occurs. Keep secondary detail available when it helps users choose or recover.
 
 ## Make interaction understandable
