@@ -22,7 +22,9 @@ Then choose a representation for the reader's question: tables for exact lookup,
 
 Provide meaningful axis labels, units, and series identification. Explain truncated or unusual scales. Prefer direct labels when they remain readable; otherwise provide a clear legend. Supplement color with text, position, shape, or line style so identification survives color loss. Keep labels and data associations intact on narrow screens.
 
-On a narrow screen, keep each record's identity in view with the values its reader compares. When local horizontal scrolling would separate them for most rows, consider moving those values beside the identity, folding secondary columns into the record, or presenting each record as a labeled group. Keep a visible label for every value, the header and row associations exposed to assistive technology, and the exact values of the wide layout.
+On a narrow screen, keep each record's identity in view with the values its reader compares. A compact table may suit a comparison across records, but column count alone does not establish fit. Unless the actual labels, values, and qualifications have been shown to fit at the intended width, make the recommendation conditional: if long plan names or fee conditions push comparable prices apart, group prices by fee type and label each with its plan.
+
+For lookup within a record, if local horizontal scrolling would separate its identity from the needed values, consider moving those values beside the identity, folding secondary columns into the record, or presenting each record as a labeled group. In either layout, keep a visible label for every value, the header and row associations exposed to assistive technology, and the exact values of the wide layout.
 
 When a heading or summary characterizes a set, such as its spread, breadth, or exceptions, let readers inspect the whole set or its distribution, not only selected examples. Mark members that are not directly comparable, such as leveraged instruments or values measured on another basis, and state which members are excluded or missing.
 
