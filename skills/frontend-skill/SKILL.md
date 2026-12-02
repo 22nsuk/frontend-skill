@@ -36,7 +36,12 @@ For a new design or substantial redesign with an open composition, briefly compa
 
 Build an open visual identity from a distinctive property of the actual material: its objects, process, vocabulary, setting, or relationships. Turn that property into a recognizable treatment of type, composition, imagery, or interaction. Repeat a distinctive layout where it clarifies the same relationship. When a section serves a different purpose, choose the layout that fits it and carry the identity through type, color, or spacing instead. Name the concrete connection rather than relying on generic adjectives. When originality is requested and an existing result is available, compare with it: identify a meaningful change in the visual language, beyond a new title or accent color. Familiar tables and controls can remain familiar. Retain an established identity that serves the task; a small correction needs no new one.
 
-When using an external reference to develop an open visual direction, identify how it organizes attention, repetition, or changes of state, then express the relevant relationship through the project's actual material. Respect the user's requested reference scope and settled choices. When adapting a video reference to an interface, let readers inspect information and control task steps at their own pace; essential content and actions must remain available without the sequence.
+Use the reference in the role the user gives it:
+
+- For inspiration, adapt the requested qualities, such as type, palette, or density, to the project's own content and brand. When the direction is open, look at how the reference organizes attention, repetition, or changes of state rather than copying its assets or wording.
+- When the user asks to implement an approved design, match its layout, reading order, and emphasis at the widths and states shown. For required widths or states it leaves open, carry the approved hierarchy forward using the project's existing patterns where available; do not redesign the approved views.
+
+When adapting a video reference to an interface, let readers inspect information and control task steps at their own pace; essential content and actions must remain available without the sequence.
 
 ## Compose with the actual material
 
@@ -61,7 +66,7 @@ Whatever the deliverable, read only the sections that inform the design decision
 | Design decision | Reference |
 | --- | --- |
 | Public-facing explanation, product evidence, page narrative, or calls to action | [Web pages](references/web-pages.md) |
-| Product task layout and density, navigation, inputs, interactive states, or recovery | [Product UI](references/product-ui.md) |
+| Product task layout and density, navigation, inputs, drag interactions, interactive states, or recovery | [Product UI](references/product-ui.md) |
 | Values, comparisons, charts, sources, extended reading, or a requested print or export layout | [Data and reading](references/data-and-reading.md) |
 
 These references refine the common guidance for the affected work. They do not add features or expand the brief.
