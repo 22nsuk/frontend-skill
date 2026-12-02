@@ -11,10 +11,15 @@ Make the important content and actions easy to recognize, with an expressive app
 
 Identify the audience, the task they need to complete, the available material, and the requested deliverable. Reuse decisions already supplied. If the request is confined to backend logic, data retrieval, or nonvisual maintenance, skip this design workflow.
 
-Choose the extent of work from the request and evidence:
+Match the deliverable to the request:
 
 - For a review, start with the evidence provided. Inspect relevant source or a running interface when available within scope, but neither is required to review what a screenshot shows. Explain findings and recommendations without editing.
 - For design advice alone, give the requested direction and explain why it fits the audience and material. Stop at that recommendation; no implementation, mockup, or rendered check is needed.
+- For mockups only, make a visual deliverable the user can open independently of the application. Do not edit the application or connect live services; simulate only what the preview needs.
+- For implementation, build or change the actual interface within the authorized scope.
+
+Choose the extent of any design changes separately:
+
 - For a targeted refinement, address the observed issue and its direct consequences. Preserve successful surrounding choices.
 - For a redesign, reconsider organization and presentation within the authorized scope. Existing section order is not automatically a requirement.
 - For a new interface, build the information structure from the audience's task and the actual material; an audit of a nonexistent screen is unnecessary.
@@ -27,9 +32,9 @@ Ask only when a missing decision would materially change the permitted outcome a
 
 For a new design or substantial redesign, make three decisions before detailed styling: what should receive attention first, what character suits the subject and audience, and which concrete visual choices will express it. Share this briefly when it helps the user steer the work; do not require a planning artifact for every change.
 
-For a new design or substantial redesign with an open composition, briefly compare distinct ways of presenting the same material before committing. Change what leads the experience or how the material is organized, not only column proportions or surface colors. Choose the direction that serves the audience and intended character within the brief. This needs neither multiple finished mockups nor a new approval step; skip it when the relevant composition is settled.
+For a new design or substantial redesign with an open composition, briefly compare distinct ways of presenting the same material before committing. Change what leads the experience or how the material is organized, not only column proportions or surface colors. Choose the direction that serves the audience and intended character within the brief. This comparison adds no deliverable or approval step; skip it when the relevant composition is settled.
 
-Build an open visual identity from a distinctive property of the actual material: its objects, process, vocabulary, setting, or relationships. Turn that property into a recognizable treatment of type, composition, imagery, or interaction, and carry its logic into supporting regions. Name the concrete connection rather than relying on generic adjectives. When originality is requested and an existing result is available, compare with it: identify a meaningful change in the visual language, beyond a new title or accent color. Familiar tables and controls can remain familiar. Retain an established identity that serves the task; a small correction needs no new one.
+Build an open visual identity from a distinctive property of the actual material: its objects, process, vocabulary, setting, or relationships. Turn that property into a recognizable treatment of type, composition, imagery, or interaction. Repeat a distinctive layout where it clarifies the same relationship. When a section serves a different purpose, choose the layout that fits it and carry the identity through type, color, or spacing instead. Name the concrete connection rather than relying on generic adjectives. When originality is requested and an existing result is available, compare with it: identify a meaningful change in the visual language, beyond a new title or accent color. Familiar tables and controls can remain familiar. Retain an established identity that serves the task; a small correction needs no new one.
 
 When using an external reference to develop an open visual direction, identify how it organizes attention, repetition, or changes of state, then express the relevant relationship through the project's actual material. Respect the user's requested reference scope and settled choices. When adapting a video reference to an interface, let readers inspect information and control task steps at their own pace; essential content and actions must remain available without the sequence.
 
@@ -51,7 +56,7 @@ Concentrate the strongest contrasts of type, area, or surface where they reveal 
 
 ## Select only the needed detail
 
-For advice, review, or implementation, read only the sections that inform the design decision. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
+Whatever the deliverable, read only the sections that inform the design decision. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
 
 | Design decision | Reference |
 | --- | --- |
@@ -61,7 +66,7 @@ For advice, review, or implementation, read only the sections that inform the de
 
 These references refine the common guidance for the affected work. They do not add features or expand the brief.
 
-## Implement or review within scope
+## Inspect and deliver within scope
 
 When changing an existing interface, inspect the affected implementation and, when available, the rendered view before deciding what to change. Work with the existing framework, components, assets, and delivery environment. Keep functional wiring intact. Share repeated design decisions through the project's established mechanisms rather than layering unrelated overrides. Add dependencies only when their contribution and maintenance cost make sense for this task; this skill requires no particular framework, asset collection, browser runner, or installation. Weigh added web fonts, large images, video, and heavy effects the same way: reserve their space so the layout does not shift while they load, and keep text visible before a custom font arrives.
 
@@ -84,4 +89,6 @@ For implementation, open the result the way its audience will receive it. For a 
 
 For a **review**, stop after reporting each material finding, its evidence, and the recommended change. Do not apply fixes or change files or settings. For **implementation**, correct in-scope failures, recheck the affected result, and deliver the artifact with the important changes and preserved behavior. Flag out-of-scope faults instead of fixing them.
 
-For reviews and implementations, distinguish checks performed from checks unavailable. Report material limits without calling a missing check passed. Do not keep revising for marginal ornament or put production notes in the interface.
+For **mockups only**, open the artifacts as the user will receive them. Confirm that the requested number of designs is present and each requested state can be seen. Deliver the viewable mockups and stop there.
+
+When reporting checks, distinguish checks performed from checks unavailable. Report material limits without calling a missing check passed. Do not keep revising for marginal ornament or put production notes in the interface.
