@@ -74,22 +74,30 @@ function generate(source, trigger, yaml) {
  * @param {Yaml} yaml
  */
 function validateCodex(source, yaml) {
-  // Codex rejects raw non-printable characters even inside quotes. Escapes are valid.
+  // Codex rejects raw non-printable characters even inside quotes.
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u.test(source)) {
     throw new Error('YAML contains a non-printable character');
   }
   const document = yaml.parseDocument(source);
   if (document.errors.length) throw document.errors[0];
-  if (document.warnings.some(warning => warning.code === 'TAG_RESOLVE_FAILED')) {
-    // A parser fallback must not satisfy a required string, including through an alias.
-    yaml.visit(document, {
-      Scalar(_, node) {
-        if (typeof node.value === 'string' && node.tag && node.tag !== '!' && node.tag !== 'tag:yaml.org,2002:str') {
-          node.value = null;
+  const hasUnresolvedTag = document.warnings.some(warning => warning.code === 'TAG_RESOLVE_FAILED');
+  yaml.visit(document, {
+    Scalar(_, node) {
+      if (node.type === yaml.Scalar.QUOTE_DOUBLE && node.range) {
+        // A decoded JS string cannot distinguish a literal emoji from two surrogate escapes.
+        const quoted = source.slice(node.range[0], node.range[1]);
+        const surrogateEscape = /\\(?:u|U0000)[dD][89a-fA-F][0-9a-fA-F]{2}/u;
+        if (surrogateEscape.test(quoted.replace(/\\\\/g, ' '))) {
+          throw new Error('Codex cannot read a surrogate escape; write the character directly in UTF-8');
         }
       }
-    });
-  }
+      // A parser fallback must not satisfy a required string, including through an alias.
+      if (hasUnresolvedTag && typeof node.value === 'string' &&
+          node.tag && node.tag !== '!' && node.tag !== 'tag:yaml.org,2002:str') {
+        node.value = null;
+      }
+    }
+  });
   const fields = document.toJS()?.interface;
   if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
     throw new Error('interface must be a mapping');

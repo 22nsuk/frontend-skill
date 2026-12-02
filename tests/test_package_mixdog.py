@@ -220,6 +220,21 @@ class MixdogPackageTest(MixdogPackageFixture):
                 self.codex.write_bytes(valid)
                 self.assert_not_shipped(diagnostic)
 
+    def test_codex_emoji_must_not_be_encoded_as_surrogate_escapes(self):
+        fields = dict(CODEX_FIELDS, display_name="🎨", short_description=r"Literal \ud83c\udfa8")
+        metadata = {"interface": fields}
+        utf8 = json.dumps(metadata, ensure_ascii=False).encode("utf-8")
+        self.codex.write_bytes(utf8)
+        self.git("add", "--", self.codex)
+        self.build()
+        with ZipFile(self.archive) as archive:
+            self.assertEqual(archive.read("frontend-skill/agents/openai.yaml"), utf8)
+        self.git("add", "--", ARCHIVE_PATH)
+
+        self.codex.write_bytes(json.dumps(metadata).encode("ascii"))
+        self.git("add", "--", self.codex)
+        self.assert_not_shipped("surrogate escape")
+
     def test_equivalent_standard_frontmatter_is_packaged(self):
         sources = [
             b"---\nname: frontend-skill\ndescription: On\n---\n\nBody.\n",
