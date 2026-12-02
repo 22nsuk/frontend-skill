@@ -22,10 +22,10 @@ Codex와 Claude Code는 표준 스킬 폴더를 사용합니다. Mixdog용 ZIP�
 | [SKILL.md](skills/frontend-skill/SKILL.md) | 작업 범위, 표현 방향, 공통 디자인 판단, 필요한 참조 선택, 검증과 종료 |
 | [web-pages.md](skills/frontend-skill/references/web-pages.md) | 소개·홍보·안내 페이지의 읽기 순서, 실제 자료, 다음 행동 |
 | [product-ui.md](skills/frontend-skill/references/product-ui.md) | 탐색·입력·작업 밀도·상태·오류·복구 |
-| [data-and-reading.md](skills/frontend-skill/references/data-and-reading.md) | 수치·비교·차트·출처·긴 읽기 흐름과 요청된 출력 |
+| [data-and-reading.md](skills/frontend-skill/references/data-and-reading.md) | 수치·비교·차트·출처·긴 읽기 흐름과 요청된 인쇄·내보내기 |
 | [agents/openai.yaml](skills/frontend-skill/agents/openai.yaml) | Codex용 표시 이름·짧은 설명·호출 예시 |
 
-참조는 변경하는 정보나 동작에 따라 선택합니다. 예를 들어 홍보 페이지의 차트를 수정하면 수치·비교 부분도 확인하고, 보고서의 필터를 수정하면 조작·상태 부분도 확인합니다. 단순한 간격 수정에 세 문서를 전부 읽도록 요구하지 않습니다.
+참조는 조언·검토·구현 여부가 아니라 어떤 디자인 결정을 내리는지에 따라 선택합니다. 예를 들어 정적 HTML 소개 페이지의 섹션 순서만 조언할 때는 웹페이지 지침을 보고, 같은 페이지에서 비교 차트를 설계할 때는 데이터 지침도 봅니다. 단순한 간격 수정에 세 문서를 전부 읽도록 요구하지 않습니다.
 
 README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evaluation-record.md)은 저장소 이용자를 위한 문서이며, 스킬의 필수 읽기 목록에 들어가지 않습니다.
 

@@ -51,13 +51,13 @@ Concentrate the strongest contrasts of type, area, or surface where they reveal 
 
 ## Select only the needed detail
 
-Read only the reference sections that cover the information or behavior the user wants assessed or changed. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
+For advice, review, or implementation, read only the sections that inform the design decision. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
 
-| Concern under review or changed | Reference |
+| Design decision | Reference |
 | --- | --- |
 | Public-facing explanation, product evidence, page narrative, or calls to action | [Web pages](references/web-pages.md) |
-| Navigation, inputs, workflow density, interactive states, or recovery | [Product UI](references/product-ui.md) |
-| Values, comparisons, charts, sources, extended reading, or requested output | [Data and reading](references/data-and-reading.md) |
+| Product task layout and density, navigation, inputs, interactive states, or recovery | [Product UI](references/product-ui.md) |
+| Values, comparisons, charts, sources, extended reading, or a requested print or export layout | [Data and reading](references/data-and-reading.md) |
 
 These references refine the common guidance for the affected work. They do not add features or expand the brief.
 
