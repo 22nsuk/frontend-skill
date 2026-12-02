@@ -47,7 +47,7 @@ README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evalua
 
 일상적인 요청에는 이름을 붙이지 않아도 됩니다. Codex와 Claude Code는 표준 원본의 `description`으로 스킬을 선택합니다. Mixdog가 모델에 보여 주는 선택 문구는 ZIP의 `SKILL.md` 최상위 `when_to_use`에 들어 있습니다. [Claude Code 필드 설명](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Mixdog 스킬 목록 형식](https://github.com/tribgames/mixdog/blob/8382c929c3d7ae5c6692136c67c63be821838bc0/src/defaults/skills/skill-creator/references/design.md#listing-line)
 
-[호스트 확인 절차](docs/evaluation.md#호스트-확인)는 발견, 명시 호출, 이름 없는 시각 요청과 유사한 비시각 조회를 각각 앞선 확인에 노출되지 않은 새 세션에서 다룹니다. 아래는 이름을 생략한 시각 요청 예시이며, 호스트 실행 결과가 아닙니다.
+[호스트 확인 절차](docs/evaluation.md#호스트-확인)는 발견, 명시 호출, 이름 없는 리디자인·검토 요청과 유사한 비시각 조회를 각각 새 세션에서 다룹니다. 검토 요청에서는 실제 스킬 로드와 작업 파일 보존을 따로 확인합니다. 아래는 이름을 생략한 시각 요청 예시입니다.
 
 ```text
 이 화면의 표와 검색 영역을 다듬어줘.

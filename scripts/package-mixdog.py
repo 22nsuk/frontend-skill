@@ -105,6 +105,8 @@ def validate_release(staged_zip: bytes) -> None:
         extract_verified(staged_zip, extracted)
         # A calling Git hook or an alternate index belongs to the project checkout.
         local_names = check_output(["git", "rev-parse", "--local-env-vars"], cwd=ROOT, text=True).splitlines()
+        # Git omits the receive hook's quarantine marker from --local-env-vars.
+        local_names.append("GIT_QUARANTINE_PATH")
         git_env = {key: value for key, value in os.environ.items() if key not in local_names}
 
         def git(*args: str) -> None:

@@ -178,9 +178,20 @@ class MixdogPackageTest(MixdogPackageFixture):
                 finally:
                     self.git("add", "--", path)
 
+    def test_staged_skill_with_leading_bom_is_not_shipped(self):
+        self.build()
+        self.git("add", "--", ARCHIVE_PATH)
+        manifest = self.skill / "SKILL.md"
+        original = manifest.read_bytes()
+        manifest.write_bytes(b"\xef\xbb\xbf" + original)
+        self.git("add", "--", manifest)
+        manifest.write_bytes(original)
+        self.assert_not_shipped("UTF-8 without BOM")
+
     def test_staged_codex_interface_is_packaged_verbatim(self):
         staged = (
             b"interface:\n  display_name: On\n  short_description: '123'\n"
+            b'  brand_color: "#112233"\n'
             b"  default_prompt: !!str >-\n    Use $frontend-skill\n    to design a page.\n"
             b'other: !example "escaped \\0, \\e and \\x7f"\n'
         )
@@ -199,6 +210,7 @@ class MixdogPackageTest(MixdogPackageFixture):
             (b"interface: [", "agents/openai.yaml"),
             (json.dumps(CODEX_FIELDS).encode(), "interface"),
             (b"interface: []", "interface"),
+            (json.dumps({"interface": {**CODEX_FIELDS, "brand_color": ["#112233"]}}).encode(), "interface.brand_color"),
         ]
         for raw in [b"\x1b", b"\x00", b"\x7f"]:
             cases.append((valid.replace(b"Example UI", b"Example" + raw + b" UI"), "non-printable"))
@@ -374,6 +386,7 @@ class MixdogPackageTest(MixdogPackageFixture):
         selected = self.root / "release.index"
         (self.root / ".git/index").rename(selected)
         self.env["GIT_INDEX_FILE"] = str(selected)
+        self.env["GIT_QUARANTINE_PATH"] = str(self.root / ".git" / "objects")
         passed = self.build("--check-release")
         self.assertIn("reference accepted", passed.stdout)
         self.assertEqual(self.archive.read_bytes(), b"Unstaged ZIP.\n")
