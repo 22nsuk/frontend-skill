@@ -45,6 +45,8 @@ README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evalua
 
 **업데이트**할 때는 호스트에 맞는 새 폴더를 준비하세요. 설치본을 직접 고쳤다면 기존 폴더를 별도로 보관한 뒤 아래 명령으로 비교해 유지할 변경을 고르세요.
 
+아래 명령의 `<설치 폴더>`와 `<임시 폴더>`에는 실제 절대 경로를 넣고 큰따옴표를 유지하세요. PowerShell과 Bash에서는 홈 경로의 `~`를 `$HOME`으로 바꿔 쓸 수 있습니다. 예를 들어 Codex를 사용자 홈에 설치했다면 `"<설치 폴더>"` 자리에 `"$HOME/.agents/skills/frontend-skill"`을 넣으세요.
+
 - **Codex와 Claude Code**는 저장소를 최신으로 받은 뒤 저장소 루트에서 `git diff --no-index -- "<설치 폴더>" skills/frontend-skill`로 표준 스킬 폴더와 비교하세요.
 - **Mixdog**는 최신 설치 ZIP을 비어 있는 임시 폴더에 푸세요. `git diff --no-index -- "<설치 폴더>" "<임시 폴더>/frontend-skill"`로 비교하면 Mixdog 전용 선택 문구(`when_to_use`)의 변경도 확인할 수 있습니다.
 
