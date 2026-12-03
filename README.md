@@ -43,6 +43,8 @@ README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evalua
 
 복사한 경로 바로 아래에 `SKILL.md`, `references/`, `agents/`가 있어야 합니다. 기존 동명 스킬이 있으면 덮어쓰기 전에 내용을 비교하세요. 저장소를 복제하는 것만으로 각 호스트에 설치되지는 않습니다. 별도 플러그인이나 패키지 설치는 필요하지 않습니다.
 
+**업데이트:** 저장소를 최신으로 받아도 이미 설치한 복사본은 바뀌지 않습니다. 설치한 `frontend-skill/` 폴더를 지운 뒤 최신 표준 폴더를 다시 복사하세요. Mixdog는 기존 폴더를 지운 뒤 최신 ZIP을 다시 풉니다. 기존 폴더 위에 덮어쓰기만 하면 원본에서 삭제되거나 이름이 바뀐 파일이 남을 수 있습니다. 설치본을 직접 고쳤다면 지우기 전에 따로 보관하고, 저장소 루트에서 `git diff --no-index <설치 폴더> skills/frontend-skill`로 새 원본과 비교해 다시 반영할 부분을 고르세요. 반영 여부는 새 세션에서 확인합니다.
+
 목록에 표시되는 것은 발견의 근거이지 로드의 근거가 아닙니다. 이름을 붙여 호출할 때나 생략할 때나 실제로 로드되었는지는 호스트의 실행 기록에서 확인합니다.
 
 일상적인 요청에는 이름을 붙이지 않아도 됩니다. Codex와 Claude Code는 표준 원본의 `description`으로 스킬을 선택합니다. Mixdog가 모델에 보여 주는 선택 문구는 ZIP의 `SKILL.md` 최상위 `when_to_use`에 들어 있습니다. [Claude Code 필드 설명](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Mixdog 스킬 목록 형식](https://github.com/tribgames/mixdog/blob/8382c929c3d7ae5c6692136c67c63be821838bc0/src/defaults/skills/skill-creator/references/design.md#listing-line)
