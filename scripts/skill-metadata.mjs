@@ -5,7 +5,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const folder = process.argv[2];
-const frontmatterPattern = /^---[ \t]*(\r?\n)([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+const frontmatterPattern = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+// Without when_to_use, Mixdog lists the description and cuts it at 100 UTF-16 code units.
+const DESCRIPTION_MAX = 100;
 
 /** @returns {Yaml} */
 function loadYaml() {
@@ -19,55 +21,34 @@ function loadYaml() {
   } catch (error) {
     if (!(error instanceof Error) || !('code' in error) || error.code !== 'MODULE_NOT_FOUND') throw error;
   }
-  throw new Error(`Packaging requires yaml@${expected}. Run npm ci in the repository root.`);
-}
-
-/**
- * @param {Yaml} yaml
- * @param {string} header
- */
-function parseFrontmatter(yaml, header) {
-  const lines = new yaml.LineCounter();
-  const document = yaml.parseDocument(header, { lineCounter: lines, prettyErrors: false, strict: true, uniqueKeys: true });
-  if (document.errors.length) throw new Error(`Invalid SKILL.md frontmatter: ${document.errors[0].message}`);
-  if (!yaml.isMap(document.contents) || document.contents.flow) {
-    throw new Error('SKILL.md frontmatter must be a YAML block mapping');
-  }
-  const indent = lines.linePos(document.contents.range[0]).col - 1;
-  /** @type {Record<string, unknown>} */
-  const fields = document.toJS({ maxAliasCount: 100 });
-  return { fields, indent };
+  throw new Error(`Checking requires yaml@${expected}. Run npm ci in the repository root.`);
 }
 
 /**
  * @param {string} source
- * @param {unknown} trigger
  * @param {Yaml} yaml
  */
-function generate(source, trigger, yaml) {
-  if (source.startsWith('\uFEFF')) throw new Error('Save the source SKILL.md as UTF-8 without BOM so Codex can discover it');
+function validateSkill(source, yaml) {
+  if (source.startsWith('﻿')) throw new Error('Save SKILL.md as UTF-8 without BOM so Codex can discover it');
   const match = frontmatterPattern.exec(source);
   if (!match) throw new Error('SKILL.md must start with YAML frontmatter closed by a --- line');
-  const [, newline, header] = match;
-  const { fields, indent } = parseFrontmatter(yaml, header);
-  if (Object.hasOwn(fields, 'when_to_use')) {
-    throw new Error(`Remove when_to_use from skills/${folder}/SKILL.md; the package sets it from TRIGGER in scripts/package-mixdog.py`);
+  const document = yaml.parseDocument(match[1], { prettyErrors: false, strict: true, uniqueKeys: true });
+  if (document.errors.length) throw new Error(`Invalid SKILL.md frontmatter: ${document.errors[0].message}`);
+  if (!yaml.isMap(document.contents) || document.contents.flow) {
+    throw new Error('SKILL.md frontmatter must be a YAML block mapping');
   }
-  const added = `${' '.repeat(indent)}when_to_use: ${JSON.stringify(trigger)}${newline}`;
-  // Check the header as the host will read it, including the inserted line.
-  const packaged = parseFrontmatter(yaml, added + header).fields;
-  if (typeof packaged.name !== 'string' || packaged.name.trim() !== folder) {
-    throw new Error(`SKILL.md name must match the packaged folder: ${folder}`);
+  /** @type {Record<string, unknown>} */
+  const fields = document.toJS({ maxAliasCount: 100 });
+  if (typeof fields.name !== 'string' || fields.name.trim() !== folder) {
+    throw new Error(`SKILL.md name must match the skill folder: ${folder}`);
   }
-  const { description, when_to_use: listing } = packaged;
-  if (typeof description !== 'string' || !description.trim() || description.trim().length > 1024 || /[<>]/.test(description)) {
-    throw new Error('SKILL.md description must be a nonempty string of at most 1024 UTF-16 code units without angle brackets');
+  const { description } = fields;
+  if (typeof description !== 'string' || !description.trim() || description.trim().length > DESCRIPTION_MAX ||
+      /[<>]/.test(description)) {
+    throw new Error(
+      `SKILL.md description must be a nonempty string of at most ${DESCRIPTION_MAX} UTF-16 code units without angle brackets`
+    );
   }
-  if (typeof listing !== 'string' || !listing.trim() || listing.trim().length > 60 || /[<>]/.test(listing)) {
-    throw new Error('TRIGGER must have 1-60 UTF-16 code units and no angle brackets');
-  }
-  const start = source.indexOf('\n') + 1;
-  return source.slice(0, start) + added + source.slice(start);
 }
 
 /**
@@ -76,7 +57,7 @@ function generate(source, trigger, yaml) {
  */
 function validateCodex(source, yaml) {
   // Codex rejects raw non-printable characters even inside quotes.
-  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]/u.test(source)) {
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f￾￿]/u.test(source)) {
     throw new Error('YAML contains a non-printable character');
   }
   // Codex resolves aliases but does not import fields through merge keys.
@@ -113,7 +94,7 @@ function validateCodex(source, yaml) {
   }
   for (const key of ['display_name', 'short_description', 'default_prompt']) {
     const value = fields[key];
-    if (typeof value !== 'string' || !/[^\p{White_Space}\uFEFF]/u.test(value)) {
+    if (typeof value !== 'string' || !/[^\p{White_Space}﻿]/u.test(value)) {
       throw new Error(`interface.${key} must be a nonempty string`);
     }
   }
@@ -125,15 +106,13 @@ function validateCodex(source, yaml) {
 const name = process.argv[3];
 try {
   const yaml = loadYaml();
-  const input = readFileSync(0);
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  if (name === 'agents/openai.yaml') {
-    validateCodex(decoder.decode(input), yaml);
+  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(0));
+  if (name === 'SKILL.md') {
+    validateSkill(source, yaml);
+  } else if (name === 'agents/openai.yaml') {
+    validateCodex(source, yaml);
   } else {
-    const separator = input.indexOf(0x0a);
-    /** @type {unknown} */
-    const trigger = JSON.parse(input.toString('ascii', 0, separator));
-    process.stdout.write(generate(decoder.decode(input.subarray(separator + 1)), trigger, yaml));
+    throw new Error('Unknown metadata file');
   }
 } catch (error) {
   console.error(`${name}: ${error instanceof Error ? error.message : String(error)}`);
