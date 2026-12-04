@@ -2,7 +2,7 @@
 
 웹페이지·제품 UI·보고서의 시각적 위계와 개성을 설계하는 경량 스킬 초안입니다. 요청한 변경 규모에 맞춰 작업하고, 내용·브랜드·동작을 보존하면서 읽기와 조작을 개선하도록 구성했습니다.
 
-Codex와 Claude Code는 표준 스킬 폴더를 사용합니다. Mixdog용 ZIP에는 같은 지침과 참조 문서에 Mixdog의 선택 문구를 추가했습니다. 호스트별 자동 선택률, 생성 품질, 시간·토큰 절감 효과는 아직 비교 검증하지 않았습니다.
+Codex, Claude Code, Mixdog는 같은 표준 스킬 폴더를 읽습니다. Mixdog에서는 이 저장소를 플러그인으로 추가해 설치할 수도 있습니다. 호스트별 자동 선택률, 생성 품질, 시간·토큰 절감 효과는 아직 비교 검증하지 않았습니다.
 
 ## 적용 범위
 
@@ -31,30 +31,27 @@ README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evalua
 
 ## 설치와 호출
 
-**Codex와 Claude Code**는 저장소에서 [표준 스킬 폴더](skills/frontend-skill/) 전체를 복사하세요. **Mixdog**는 [Mixdog 설치 ZIP](packages/frontend-skill-mixdog.zip?raw=true)을 받아 데이터 폴더의 `skills/` 안에 압축을 푸세요. ZIP 안에 이미 `frontend-skill/` 폴더가 있습니다.
+**Codex와 Claude Code**는 저장소에서 [표준 스킬 폴더](skills/frontend-skill/) 전체를 복사하세요. **Mixdog**(v1.5.3 이상)는 이 저장소를 플러그인으로 추가하세요. TUI에서는 `/plugins` → Add plugin, 데스크톱 앱에서는 설정의 Plugins → Install plugin에 `22nsuk/frontend-skill`을 입력합니다. Mixdog가 Git으로 저장소를 받아 `skills/` 안의 스킬을 읽으므로 따로 복사할 필요가 없습니다. 저장소를 이미 받아 두었다면 그 폴더의 경로를 입력해도 됩니다.
 
 상위 `skills` 폴더가 없으면 만드세요. `~`는 사용자 홈, `<프로젝트>`는 사용할 프로젝트, `<Mixdog 데이터 폴더>`는 사용 중인 Mixdog의 데이터 위치입니다.
 
-| 호스트 | 설치할 폴더 (범위 하나만 선택) | 목록에서 찾기 | 요청 앞에 붙일 호출 표기 |
+| 호스트 | 설치 위치 (하나만 선택) | 목록에서 찾기 | 요청 앞에 붙일 호출 표기 |
 | --- | --- | --- | --- |
 | [Codex CLI / IDE](https://developers.openai.com/codex/skills/) | `<프로젝트>/.agents/skills/frontend-skill/` 또는 `~/.agents/skills/frontend-skill/` | `/skills` 목록 | `$frontend-skill` |
 | [Claude Code](https://code.claude.com/docs/en/skills) | `<프로젝트>/.claude/skills/frontend-skill/` 또는 `~/.claude/skills/frontend-skill/` | `/` 메뉴 | `/frontend-skill` |
-| Mixdog | `<Mixdog 데이터 폴더>/skills/frontend-skill/` (사용자 전체, 기본값은 `~/.mixdog/data/skills/frontend-skill/`) | 가용 스킬 목록(볼 수 있는 경우) | `$frontend-skill` |
+| Mixdog | 플러그인 `22nsuk/frontend-skill`, 또는 `<Mixdog 데이터 폴더>/skills/frontend-skill/`에 복사 (둘 다 사용자 전체, 기본 데이터 위치는 `~/.mixdog/data/`) | 가용 스킬 목록(볼 수 있는 경우) | `$frontend-skill` |
 
-복사한 경로 바로 아래에 `SKILL.md`, `references/`, `agents/`가 있어야 합니다. 기존 동명 스킬이 있으면 덮어쓰기 전에 내용을 비교하세요. 저장소를 복제하는 것만으로 각 호스트에 설치되지는 않습니다. 별도 플러그인이나 패키지 설치는 필요하지 않습니다.
+복사한 경로 바로 아래에 `SKILL.md`, `references/`, `agents/`가 있어야 합니다. 기존 동명 스킬이 있으면 덮어쓰기 전에 내용을 비교하세요. 저장소를 복제하는 것만으로 각 호스트에 설치되지는 않습니다. Mixdog는 데이터 폴더의 스킬을 플러그인의 같은 이름 스킬보다 먼저 읽습니다. 플러그인으로 바꿀 때는 데이터 폴더에 복사했거나 이전 ZIP으로 설치한 `frontend-skill/`을 치우세요. 직접 고친 내용이 있으면 먼저 보관하세요.
 
-**업데이트**할 때는 호스트에 맞는 새 폴더를 준비하세요. 설치본을 직접 고쳤다면 기존 폴더를 별도로 보관한 뒤 아래 명령으로 비교해 유지할 변경을 고르세요.
+**업데이트**할 때 Mixdog 플러그인은 플러그인 목록에서 업데이트하면 저장소를 다시 받습니다. 다시 받은 폴더에는 직접 고친 내용이 남지 않습니다. 로컬 경로로 추가했다면 그 폴더를 최신으로 받으면 됩니다.
 
-아래 명령의 `<설치 폴더>`와 `<임시 폴더>`에는 실제 절대 경로를 넣고 큰따옴표를 유지하세요. PowerShell과 Bash에서는 홈 경로의 `~`를 `$HOME`으로 바꿔 쓸 수 있습니다. 예를 들어 Codex를 사용자 홈에 설치했다면 `"<설치 폴더>"` 자리에 `"$HOME/.agents/skills/frontend-skill"`을 넣으세요.
+폴더를 복사해 설치했다면 저장소를 최신으로 받으세요. 설치본을 직접 고쳤다면 기존 폴더를 별도로 보관한 뒤 저장소 루트에서 `git diff --no-index -- "<설치 폴더>" skills/frontend-skill`로 비교해 유지할 변경을 고르세요. `<설치 폴더>`에는 실제 절대 경로를 넣고 큰따옴표를 유지하세요. PowerShell과 Bash에서는 홈 경로의 `~`를 `$HOME`으로 바꿔 쓸 수 있습니다. 예를 들어 Codex를 사용자 홈에 설치했다면 `"<설치 폴더>"` 자리에 `"$HOME/.agents/skills/frontend-skill"`을 넣으세요.
 
-- **Codex와 Claude Code**는 저장소를 최신으로 받은 뒤 저장소 루트에서 `git diff --no-index -- "<설치 폴더>" skills/frontend-skill`로 표준 스킬 폴더와 비교하세요.
-- **Mixdog**는 최신 설치 ZIP을 비어 있는 임시 폴더에 푸세요. `git diff --no-index -- "<설치 폴더>" "<임시 폴더>/frontend-skill"`로 비교하면 Mixdog 전용 선택 문구(`when_to_use`)의 변경도 확인할 수 있습니다.
-
-설치 경로의 `frontend-skill/` 폴더를 지운 뒤 위에서 준비한 새 `frontend-skill/` 폴더 전체를 그 자리에 복사하세요. 이렇게 하면 배포본에서 삭제되거나 이름이 바뀐 파일이 남지 않습니다. 보관해 둔 수정 사항 중 유지할 부분을 다시 적용하고 새 세션에서 확인하세요.
+설치 경로의 `frontend-skill/` 폴더를 지운 뒤 저장소의 `skills/frontend-skill/` 폴더 전체를 그 자리에 복사하세요. 이렇게 하면 배포본에서 삭제되거나 이름이 바뀐 파일이 남지 않습니다. 보관해 둔 수정 사항 중 유지할 부분을 다시 적용하고 새 세션에서 확인하세요.
 
 목록에 표시되는 것은 발견의 근거이지 로드의 근거가 아닙니다. 이름을 붙여 호출할 때나 생략할 때나 실제로 로드되었는지는 호스트의 실행 기록에서 확인합니다.
 
-일상적인 요청에는 이름을 붙이지 않아도 됩니다. Codex와 Claude Code는 표준 원본의 `description`으로 스킬을 선택합니다. Mixdog가 모델에 보여 주는 선택 문구는 ZIP의 `SKILL.md` 최상위 `when_to_use`에 들어 있습니다. [Claude Code 필드 설명](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Mixdog 스킬 목록 형식](https://github.com/tribgames/mixdog/blob/8382c929c3d7ae5c6692136c67c63be821838bc0/src/defaults/skills/skill-creator/references/design.md#listing-line)
+일상적인 요청에는 이름을 붙이지 않아도 됩니다. 세 호스트 모두 `SKILL.md`의 `description`을 보고 스킬을 선택합니다. Mixdog는 v1.5.3부터 `when_to_use`가 없는 스킬의 `description`을 목록에 보여 주고 100자에서 자르므로, 이 저장소의 검사는 `description`을 100자 이하로 제한합니다. [Claude Code 필드 설명](https://code.claude.com/docs/en/skills#frontmatter-reference) · [Mixdog 스킬 목록 형식](https://github.com/tribgames/mixdog/blob/382057333e23bb93bc6747289e452ec3cc04cbca/src/defaults/skills/skill-creator/references/design.md#listing-line)
 
 [호스트 확인 절차](docs/evaluation.md#호스트-확인)는 발견, 명시 호출, 이름 없는 리디자인·검토 요청과 유사한 비시각 조회를 각각 새 세션에서 다룹니다. 검토 요청에서는 실제 스킬 로드와 작업 파일 보존을 따로 확인합니다. 아래는 이름을 생략한 시각 요청 예시입니다.
 
@@ -87,7 +84,7 @@ README와 [평가 문서](docs/evaluation.md)·[실행 기록서식](docs/evalua
 
 ## 검증과 개발 사례
 
-배포 CI는 스킬 원본과 설치 ZIP, 메타데이터·설치 경로·공식 검증기와 타입 검사를 확인합니다. 디자인은 [검증과 개발 사례](docs/evaluation.md)에 따라 바꾼 내용과 실제 산출물에서 확인합니다. 모든 변경에 새 페이지 생성이나 효과 비교를 요구하지 않습니다.
+CI는 스킬 폴더의 필수 파일·메타데이터·설치 경로, 공식 Mixdog 검증기와 검사 도구의 타입을 확인합니다. 디자인은 [검증과 개발 사례](docs/evaluation.md)에 따라 바꾼 내용과 실제 산출물에서 확인합니다. 모든 변경에 새 페이지 생성이나 효과 비교를 요구하지 않습니다.
 
 공개 개발 입력은 [소개용 사실 자료](docs/cases/introduction/brief.md)와 [합성 운영 보고서](docs/cases/report/index.html) 두 가지입니다. 소개 자료는 완성 디자인을 제공하지 않으며, 보고서는 실제 포트폴리오의 비교·조건·탐색 관계를 참고해 가상 자료로 새로 작성했습니다. 실제 비공개 보고서와 이전 제작물은 공개 저장소에 포함하지 않습니다. 스킬 자체를 소개하는 사례는 독립적인 미사용·자동 선택 평가의 근거로 쓰지 않습니다.
 
