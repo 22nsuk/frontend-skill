@@ -65,7 +65,7 @@ When adapting a video reference to an interface, let readers inspect information
 
 ## Select only the needed detail
 
-Whatever the deliverable, read only the sections that inform the design decision. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
+Whatever the deliverable, when the work reaches a design decision that a row below covers, read that reference before deciding, and only the sections that inform the decision. The request may name the decision, or it may surface only while inspecting an existing interface. A comparison chart on a public page and a filter on a report may each draw on two references. A spacing fix may need none.
 
 | Design decision | Reference |
 | --- | --- |
