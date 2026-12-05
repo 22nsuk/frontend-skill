@@ -16,6 +16,8 @@ from pathlib import Path
 VERSION = "1.1.0"
 MARKER = "<!-- pr-risk-gate -->"
 OWN_DIR = ".github/pr-risk-gate/"
+# Actions가 pull_request로 깨운 실행. 이때 워크플로 파일은 PR이 고칠 수 있는 사본이다.
+UNTRUSTED_EVENT = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
 BOT = os.environ.get("PR_GATE_BOT", "github-actions[bot]")
 TIERS = {
     "auto": ("🟢", "자동 머지 가능", "gate:auto", "2da44e"),
@@ -514,6 +516,14 @@ def upsert_comment(repo, number, body):
         gh(f"repos/{repo}/issues/{number}/comments", method="POST", data={"body": body})
 
 
+def step_summary(text):
+    """GitHub Actions의 실행 요약에 덧붙인다. Actions 밖에서는 아무 일도 하지 않는다."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+
+
 def run_ci(repo, number, head, cfg, *, post):
     pr = fetch_pr(repo, number)
     if pr["state"] != "open" or pr["draft"] or pr["head"] != head:
@@ -527,10 +537,21 @@ def run_ci(repo, number, head, cfg, *, post):
     if fresh["state"] != "open" or fresh["head"] != head or fresh["base_sha"] != pr["base_sha"]:
         print("건너뜀: 분류하는 동안 PR이 바뀜.")
         return None
-    set_labels(repo, number, result["tier"], fresh["labels"])
+    try:
+        set_labels(repo, number, result["tier"], fresh["labels"])
+    except GateError as error:
+        if "HTTP 403" not in str(error):
+            raise
+        # pull_request 이벤트로 받은 포크 PR은 토큰이 읽기 전용이다. 실패로 끝내지 않고 실행 요약에 남긴다.
+        step_summary(render(result) + "\n\n> 이 실행의 토큰에 쓰기 권한이 없어 라벨과 코멘트는 달지 못했어요.")
+        print(f"PR #{number}: {result['tier']} · 쓰기 권한이 없어 라벨과 코멘트는 건너뜀 (실행 요약에 적음)")
+        return result
     merge_note = None
     enabled_by = ((fresh.get("auto_merge") or {}).get("enabled_by") or {}).get("login")
-    if cfg.mode == "enforce" and result["tier"] == "auto":
+    if cfg.mode == "enforce" and result["tier"] == "auto" and UNTRUSTED_EVENT:
+        # pull_request로 돌면 워크플로 파일이 PR 쪽 사본이다. PR이 자기 판정을 바꿀 수 있는 자리에서는 머지를 켜지 않는다.
+        merge_note = "켜지 않음. 자동 머지는 `pull_request_target`으로 돌 때만 켜요(지금은 `pull_request`)."
+    elif cfg.mode == "enforce" and result["tier"] == "auto":
         if fresh.get("auto_merge"):
             merge_note = "이미 켜져 있음. 필수 체크가 통과하면 GitHub이 머지해요."
         else:
@@ -547,7 +568,9 @@ def run_ci(repo, number, head, cfg, *, post):
             merge_note = "등급이 바뀌어 껐어요." if result["tier"] != "auto" else "observe 모드라 껐어요."
         except GateError as error:
             merge_note = f"끄지 못함. 직접 꺼 주세요. ({error})"
-    upsert_comment(repo, number, render(result, merge_note=merge_note))
+    body = render(result, merge_note=merge_note)
+    upsert_comment(repo, number, body)
+    step_summary(body)
     print(f"PR #{number}: {result['tier']}" + (f" · 자동 머지 {merge_note}" if merge_note else ""))
     return result
 
