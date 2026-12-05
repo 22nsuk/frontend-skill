@@ -41,4 +41,4 @@ jobs:
           fetch() { gh api -H "Accept: application/vnd.github.raw+json" "$url/$1?ref=$sha" > "$dir/$1"; }
           fetch gate.py
           fetch config.toml || { rm -f "$dir/config.toml"; echo "::warning::config.toml을 받지 못해 기본값으로 분류해요."; }
-          python3 -I "$dir/gate.py" ci "$GITHUB_REPOSITORY" "$PR_NUMBER" --head "$PR_HEAD" --post
+          PR_GATE_REF="$sha" python3 -I "$dir/gate.py" ci "$GITHUB_REPOSITORY" "$PR_NUMBER" --head "$PR_HEAD" --post
