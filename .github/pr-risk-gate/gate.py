@@ -538,14 +538,21 @@ def run_ci(repo, number, head, cfg, *, post):
         print("건너뜀: 분류하는 동안 PR이 바뀜.")
         return None
     try:
-        set_labels(repo, number, result["tier"], fresh["labels"])
+        merge_note = publish(repo, number, result, fresh, cfg)
     except GateError as error:
         if "HTTP 403" not in str(error):
             raise
         # pull_request 이벤트로 받은 포크 PR은 토큰이 읽기 전용이다. 실패로 끝내지 않고 실행 요약에 남긴다.
-        step_summary(render(result) + "\n\n> 이 실행의 토큰에 쓰기 권한이 없어 라벨과 코멘트는 달지 못했어요.")
+        step_summary(render(result) + "\n\n" + "> 이 실행의 토큰에 쓰기 권한이 없어 라벨과 코멘트는 달지 못했어요.")
         print(f"PR #{number}: {result['tier']} · 쓰기 권한이 없어 라벨과 코멘트는 건너뜀 (실행 요약에 적음)")
         return result
+    print(f"PR #{number}: {result['tier']}" + (f" · 자동 머지 {merge_note}" if merge_note else ""))
+    return result
+
+
+def publish(repo, number, result, fresh, cfg):
+    """라벨, (enforce면) 자동 머지, 코멘트 순서로 쓴다. 코멘트에 적은 자동 머지 메모를 돌려준다."""
+    set_labels(repo, number, result["tier"], fresh["labels"])
     merge_note = None
     enabled_by = ((fresh.get("auto_merge") or {}).get("enabled_by") or {}).get("login")
     if cfg.mode == "enforce" and result["tier"] == "auto" and UNTRUSTED_EVENT:
@@ -571,8 +578,7 @@ def run_ci(repo, number, head, cfg, *, post):
     body = render(result, merge_note=merge_note)
     upsert_comment(repo, number, body)
     step_summary(body)
-    print(f"PR #{number}: {result['tier']}" + (f" · 자동 머지 {merge_note}" if merge_note else ""))
-    return result
+    return merge_note
 
 
 # ---------------------------------------------------------------- 로컬 리뷰 기록
@@ -819,6 +825,10 @@ def main(argv=None):
             cfg = load_config(args.config) if args.config else load_config_at(args.repo, args.base, default_config)
         elif args.action == "ci":
             cfg = load_config(args.config or Path(__file__).resolve().parent / "config.toml")
+            ref = os.environ.get("PR_GATE_REF", "")
+            if ref and not args.config and "없음" not in cfg.source:
+                # 워크플로가 받아 온 사본이다. 러너의 임시 경로 대신 어느 커밋의 설정인지 적는다.
+                cfg.source = f"{default_config}@{ref[:7]}"
         else:
             cfg = load_config(args.config or default_config)
         if args.action == "paths":
