@@ -33,3 +33,4 @@ jobs:
       - run: python -m unittest discover -s tests -p test_check_skill.py
       - if: runner.os == 'Linux'
         run: python scripts/check-skill.py --official
+# pr-risk-gate test line. Not for merging.

@@ -110,3 +110,4 @@ if __name__ == "__main__":
     parser.add_argument("--official", action="store_true",
                         help="Also run the pinned official Mixdog validator (needs network access).")
     check(official=parser.parse_args().official)
+# TODO: pr-risk-gate 시험용 줄. 머지하지 않습니다.
