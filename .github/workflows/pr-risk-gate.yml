@@ -1,0 +1,39 @@
+name: PR Risk Gate
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+
+# pull_request_target은 기본 브랜치의 워크플로와 스크립트로 돌아요. PR이 이 파일이나 gate.py, config.toml을
+# 고쳐도 그 PR의 판정에는 쓰이지 않아요. 어떤 코드도 체크아웃하지 않고, PR은 파일 목록만 API로 읽어요.
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: pr-risk-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: pr-risk-gate
+    if: github.event.pull_request.base.ref == github.event.repository.default_branch && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Classify the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATE_SHA: ${{ github.workflow_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # 이 워크플로와 같은 커밋(기본 브랜치)의 게이트 파일 두 개만 API로 받아요.
+          # 저장소를 체크아웃하지 않고 외부 액션도 쓰지 않아서, 고정해 둔 액션 버전이 낡을 일이 없어요.
+          dir="$RUNNER_TEMP/pr-risk-gate"
+          mkdir -p "$dir"
+          url="repos/$GITHUB_REPOSITORY/contents/.github/pr-risk-gate"
+          fetch() { gh api -H "Accept: application/vnd.github.raw+json" "$url/$1?ref=$GATE_SHA" > "$dir/$1"; }
+          fetch gate.py
+          fetch config.toml || { rm -f "$dir/config.toml"; echo "::warning::config.toml을 받지 못해 기본값으로 분류해요."; }
+          python3 -I "$dir/gate.py" ci "$GITHUB_REPOSITORY" "$PR_NUMBER" --head "$PR_HEAD" --post
