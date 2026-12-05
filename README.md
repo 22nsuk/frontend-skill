@@ -97,3 +97,4 @@ CI는 스킬 폴더의 필수 파일·메타데이터·설치 경로, 공식 Mix
 설계 검토에서는 [taste-skill](https://github.com/Leonxlnx/taste-skill/tree/d1a2bb41d927083ac7118f60cfc9cdf711810ea0)과 [unslop](https://github.com/heydamir/unslop/tree/620163eedb3529d9cd23a3994ed8d287d06f760d)의 접근을 비교했습니다. 이 저장소의 지침과 예시는 새로 작성했으며, 해당 프로젝트의 문장·코드·스타터·이미지·검사기를 가져오지 않았습니다. 참고 프로젝트를 실행하거나 설치할 필요도 없습니다.
 
 초안에는 별도 배포 라이선스를 지정하지 않았습니다.
+<!-- pr-risk-gate 시험용 둘째 줄입니다. -->
