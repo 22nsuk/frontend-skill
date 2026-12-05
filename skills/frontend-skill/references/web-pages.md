@@ -29,3 +29,4 @@ Check destinations and distinguish a working integration from a demonstrator. Do
 ## Inspect the page as a visitor
 
 Follow the intended reading route and its main links at the relevant display sizes. Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. Limit additional inspection to the material under review or changed and its concrete risks.
+<!-- pr-risk-gate 시험용 줄입니다. 머지하지 않습니다. -->
