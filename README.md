@@ -22,7 +22,7 @@ Codex, Claude Code, Mixdog는 같은 표준 스킬 폴더를 읽습니다. Mixdo
 | [SKILL.md](skills/frontend-skill/SKILL.md) | 작업 범위, 표현 방향, 공통 디자인 판단, 필요한 참조 선택, 검증과 종료 |
 | [web-pages.md](skills/frontend-skill/references/web-pages.md) | 소개·홍보·안내 페이지의 읽기 순서, 실제 자료, 다음 행동 |
 | [product-ui.md](skills/frontend-skill/references/product-ui.md) | 탐색·입력·작업 밀도·상태·오류·복구 |
-| [data-and-reading.md](skills/frontend-skill/references/data-and-reading.md) | 수치·비교·차트·출처·긴 읽기 흐름과 요청된 인쇄·내보내기 |
+| [data-and-reading.md](skills/frontend-skill/references/data-and-reading.md) | 수치·비교·차트·출처·긴 읽기 흐름과 요청되거나 변경의 영향을 받는 인쇄·내보내기 |
 | [agents/openai.yaml](skills/frontend-skill/agents/openai.yaml) | Codex용 표시 이름·짧은 설명·호출 예시 |
 
 참조는 산출물의 형식이 아니라 어떤 디자인 결정을 내리는지에 따라 선택합니다. 예를 들어 정적 HTML 소개 페이지의 섹션 순서만 조언할 때는 웹페이지 지침을 보고, 같은 페이지에서 비교 차트를 설계할 때는 데이터 지침도 봅니다. 결정은 요청에 드러나 있을 수도 있고 기존 화면을 점검하다가 드러날 수도 있으며, 어느 쪽이든 결정하기 전에 해당 참조를 읽습니다. 단순한 간격 수정에 세 문서를 전부 읽도록 요구하지 않습니다.
