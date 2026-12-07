@@ -1,6 +1,6 @@
 # Data displays and reading flows
 
-Use this reference for decisions about data displays, comparisons, evidence, or sustained reading. Apply only the relevant sections. Treat print and export as requirements only when they belong to the requested deliverable.
+Use this reference for decisions about data displays, comparisons, evidence, or sustained reading. Apply only the relevant sections. Treat a new print or export path as a requirement only when it belongs to the requested deliverable. Preserve existing paths affected by the work.
 
 ## Preserve substance
 
@@ -52,4 +52,4 @@ Use progressive disclosure for secondary calculations, examples, or background w
 
 ## Check the affected output
 
-Check only what is under review or affected by the change: value and label accuracy, missing-data states, scale interpretation, source access, responsive associations, links from overview marks to their records, and disclosure controls. Test printing or export when requested, including clipping, page breaks, legends, and essential conditions in the resulting artifact. For a filtered handout, check that readers can still tell what a measure counts, such as visits or distinct visitors, using the handout alone. Respect the application's existing delivery model. Do not require new interactions, a single-file format, or a theme change merely to apply this guidance. Limit claims about application behavior to what was verified.
+Check only what is under review or affected by the change: value and label accuracy, missing-data states, scale interpretation, source access, responsive associations, links from overview marks to their records, and disclosure controls. Test existing print or export paths when they are under review or the changed content, layout, or behavior can affect them, and new paths when requested. Inspect the resulting artifact for clipping, page breaks, legends, and essential conditions; keep the headings and scales needed to interpret values available across page breaks. For a filtered handout, check that readers can still tell what a measure counts, such as visits or distinct visitors, using the handout alone. Respect the application's existing delivery model. Do not require new interactions, a single-file format, or a theme change merely to apply this guidance. Limit claims about application behavior to what was verified.
