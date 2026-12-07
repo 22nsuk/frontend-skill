@@ -18,6 +18,7 @@ Use this reference for decisions about task layout, input, navigation, retained 
 ## Make interaction understandable
 
 - Use native buttons, links, inputs, and form semantics where they fit. Give controls meaningful accessible names and associate instructions and errors with the relevant fields.
+- Make controls recognizable as controls before anyone hovers over them, and keep static text and images from looking clickable. Give hover, focus, pressed, selected, and disabled states cues that remain distinguishable in place.
 - Support the affected flow with the keyboard. Keep focus visible, preserve a logical traversal order, and move or restore focus deliberately when a dialog closes or its originating control disappears.
 - For a drag interaction, offer the same result using clicks or taps with a single pointer, without dragging. On a sortable board, for example, a Move menu can choose both the destination column and the card's position. Keyboard shortcuts alone do not provide this pointer path. Drawing a freehand stroke records its path; moving an existing stroke is a drag interaction. A non-drag alternative is not required when dragging is essential or when the browser supplies the behavior unchanged, as with native scrolling. [WCAG AA dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements)
 - Explain unavailable actions when the reason matters. Preserve the difference between read-only information, disabled controls, and actions the user lacks permission to perform; visual treatment does not enforce authorization.
