@@ -6,7 +6,7 @@ Use this reference for decisions about data displays, comparisons, evidence, or 
 
 Identify what each value means before changing its presentation. Preserve real values, units, dates, populations, conditions, uncertainty, and source links. Keep distinctions between observations, estimates, projections, and interpretations. Do not turn a qualified finding into an unconditional headline.
 
-Keep unknown, unavailable, not applicable, and zero distinguishable. Use an explicit missing-value label where ambiguity matters. Never fill gaps with plausible figures. Label intentional demo data clearly at the point of use and keep it distinguishable from real records.
+Keep unknown, unavailable, not applicable, and zero distinguishable. Use an explicit missing-value label where ambiguity matters. When a record lacks several values for the same reason, say so once in that record and name the missing fields, rather than repeating the label in each field. Never fill gaps with plausible figures. Label intentional demo data clearly at the point of use and keep it distinguishable from real records.
 
 Do not silently remove an existing claim because its support is missing. Mark its status as unresolved; ask when that uncertainty materially affects the requested result. Retain access to its existing source while resolving the issue.
 
