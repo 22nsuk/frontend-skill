@@ -4,7 +4,7 @@ Use this reference when reviewing or designing how a public page explains an off
 
 ## Build a useful sequence
 
-Start from the questions a visitor needs answered: what this is, whether it is relevant, what supports its claims, and what can happen next. Decide their order from the audience's familiarity and the material available. A product explanation, an event schedule, and a service directory need different structures.
+Start from the questions a visitor needs answered: what this is, how it works or what it involves, whether it is relevant, what supports its claims, and what can happen next. Decide their order from the audience's familiarity and the material available. A product explanation, an event schedule, and a service directory need different structures.
 
 Compose the opening with enough context to orient the visitor and an appropriate next step. Its height follows the material and device. A large image, compact introduction, article opening, or comparison table can each be appropriate. Do not reserve a full screen or introduce an oversized headline simply because the page has a beginning.
 
