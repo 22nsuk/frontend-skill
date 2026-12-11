@@ -113,9 +113,18 @@ class SkillFixture(unittest.TestCase):
 
     def assert_rejected(self, message):
         failed = self.check(check=False)
-        self.assertNotEqual(failed.returncode, 0)
+        self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
         self.assertNotIn("Traceback", failed.stderr)
         self.assertIn(message, failed.stderr)
+
+    def replace_directory_with_link(self, path, target):
+        path.rename(target)
+        if os.name == "nt":
+            subprocess.run(["cmd", "/d", "/c", "mklink", "/J",
+                            path.relative_to(self.root), target.relative_to(self.root)],
+                           cwd=self.root, env=self.env, check=True, capture_output=True)
+        else:
+            path.symlink_to(target, target_is_directory=True)
 
     def use_local_upstream(self):
         # A local upstream exercises the official check without network access.
@@ -225,10 +234,28 @@ class SkillCheckTest(SkillFixture):
                 finally:
                     resource.write_bytes(original)
 
-    @unittest.skipIf(os.name == "nt", "creating symbolic links needs extra privileges on Windows")
+    def assert_linked_directory_rejected(self, path, diagnostic_path):
+        self.replace_directory_with_link(path, self.root / "link-target")
+        self.assert_rejected(f"Expected a regular skill file, not a link: {diagnostic_path}\n")
+
+    def test_linked_skills_directory_is_rejected(self):
+        self.assert_linked_directory_rejected(self.skill.parent, "skills")
+
+    def test_linked_skill_root_is_rejected(self):
+        self.assert_linked_directory_rejected(self.skill, "skills/frontend-skill")
+
+    def test_linked_references_directory_is_rejected(self):
+        self.assert_linked_directory_rejected(self.skill / "references", "references")
+
     def test_linked_skill_file_is_rejected(self):
-        (self.skill / "linked.md").symlink_to(self.skill / "references/web-pages.md")
-        self.assert_rejected("not a link")
+        try:
+            (self.skill / "linked.md").symlink_to(self.skill / "references/web-pages.md")
+        except OSError as error:
+            # Windows can create symlinks without elevation when Developer Mode is enabled.
+            if os.name == "nt" and getattr(error, "winerror", None) == 1314:
+                self.skipTest("Creating a file symbolic link requires a missing Windows privilege (WinError 1314)")
+            raise
+        self.assert_rejected("Expected a regular skill file, not a link: linked.md\n")
 
     def test_codex_interface_with_tags_and_escapes_is_accepted(self):
         self.codex.write_bytes(
@@ -294,12 +321,7 @@ class SkillCheckTest(SkillFixture):
         modules = self.root / "node_modules"
         target = self.root / "shared" / "node_modules"
         target.parent.mkdir()
-        modules.rename(target)
-        if os.name == "nt":
-            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", modules.name, target.relative_to(self.root)],
-                           cwd=self.root, env=self.env, check=True, capture_output=True)
-        else:
-            modules.symlink_to(target, target_is_directory=True)
+        self.replace_directory_with_link(modules, target)
         self.use_local_upstream()
         # Settings of a calling Git hook belong to the project, not to the validator checkout.
         self.git("init", "-q")

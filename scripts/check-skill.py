@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ntpath
 import os
+import stat
 from pathlib import Path, PureWindowsPath
 from subprocess import CalledProcessError, check_output, run
 from tempfile import TemporaryDirectory
@@ -27,16 +28,31 @@ UPSTREAM_REVISION = "382057333e23bb93bc6747289e452ec3cc04cbca"
 VALIDATOR = "src/defaults/skills/skill-creator/scripts/validate-skill.mjs"
 
 
+def skill_entry_mode(path: Path, base: Path) -> int:
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return 0
+    if stat.S_ISLNK(entry.st_mode) or (
+        os.name == "nt" and entry.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    ):
+        raise SystemExit(f"Expected a regular skill file, not a link: {path.relative_to(base).as_posix()}")
+    return entry.st_mode
+
+
 def skill_files() -> list[str]:
-    if not SOURCE.is_dir():
-        raise SystemExit(f"Missing skill folder: {SOURCE.relative_to(ROOT).as_posix()}")
+    for path in (SOURCE.parent, SOURCE):
+        if not stat.S_ISDIR(skill_entry_mode(path, ROOT)):
+            raise SystemExit(f"Missing skill folder: {SOURCE.relative_to(ROOT).as_posix()}")
     names = []
-    for path in sorted(SOURCE.rglob("*")):
-        relative = path.relative_to(SOURCE).as_posix()
-        if path.is_symlink():
-            raise SystemExit(f"Expected a regular skill file, not a link: {relative}")
-        if path.is_file():
-            names.append(relative)
+    pending = sorted(SOURCE.iterdir(), reverse=True)
+    while pending:
+        path = pending.pop()
+        mode = skill_entry_mode(path, SOURCE)
+        if stat.S_ISDIR(mode):
+            pending.extend(sorted(path.iterdir(), reverse=True))
+        elif stat.S_ISREG(mode):
+            names.append(path.relative_to(SOURCE).as_posix())
     return names
 
 
