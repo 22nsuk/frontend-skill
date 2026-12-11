@@ -247,10 +247,15 @@ class SkillCheckTest(SkillFixture):
     def test_linked_references_directory_is_rejected(self):
         self.assert_linked_directory_rejected(self.skill / "references", "references")
 
-    @unittest.skipIf(os.name == "nt", "creating symbolic links needs extra privileges on Windows")
     def test_linked_skill_file_is_rejected(self):
-        (self.skill / "linked.md").symlink_to(self.skill / "references/web-pages.md")
-        self.assert_rejected("not a link")
+        try:
+            (self.skill / "linked.md").symlink_to(self.skill / "references/web-pages.md")
+        except OSError as error:
+            # Windows can create symlinks without elevation when Developer Mode is enabled.
+            if os.name == "nt" and getattr(error, "winerror", None) == 1314:
+                self.skipTest("Creating a file symbolic link requires a missing Windows privilege (WinError 1314)")
+            raise
+        self.assert_rejected("Expected a regular skill file, not a link: linked.md\n")
 
     def test_codex_interface_with_tags_and_escapes_is_accepted(self):
         self.codex.write_bytes(
