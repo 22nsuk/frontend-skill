@@ -1,4 +1,5 @@
 /node_modules/
+__pycache__/
 /.mixdog-validator-*/
 # Created by the Mixdog host when it opens this folder.
 /.mixdog/
