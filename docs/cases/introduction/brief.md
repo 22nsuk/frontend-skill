@@ -29,7 +29,9 @@
 
 ## 설치와 호출
 
-Codex와 Claude Code에는 저장소의 `skills/frontend-skill/` 폴더 전체를 복사한다. Mixdog(v1.5.3 이상)에서는 저장소를 플러그인으로 추가하면 같은 폴더를 읽는다. TUI의 `/plugins` → Add plugin이나 데스크톱 앱 설정의 Plugins → Install plugin에 `22nsuk/frontend-skill`을 입력하며, 저장소를 받는 데 Git이 필요하다. 데이터 폴더에 폴더를 복사해도 된다.
+기존 동명 스킬이 있으면 먼저 내용을 비교하고 직접 수정한 설치본을 스킬 검색 경로 밖에 보관한다. 폴더를 복사할 때는 상위 `skills/` 폴더가 없으면 먼저 만든다.
+
+Codex와 Claude Code에는 저장소의 `skills/frontend-skill/` 폴더 전체를 복사한다. Mixdog(v1.5.3 이상)는 원격 저장소를 받는 데 Git이 필요하다. 데이터 폴더의 동명 스킬을 플러그인보다 먼저 읽으므로 플러그인으로 바꿀 때는 데이터 폴더의 이전 설치본을 스킬 검색 경로 밖으로 옮긴다. TUI의 `/plugins` → Add plugin이나 데스크톱 앱 설정의 Plugins → Install plugin에 `22nsuk/frontend-skill`을 입력하면 같은 스킬 폴더를 읽는다. 플러그인 대신 데이터 폴더에 복사해도 된다.
 
 | 사용할 도구 | 설치 위치 | 목록에서 찾기 | 요청 앞에 붙일 호출 표기 |
 | --- | --- | --- | --- |
@@ -37,7 +39,7 @@ Codex와 Claude Code에는 저장소의 `skills/frontend-skill/` 폴더 전체�
 | Claude Code | `<프로젝트>/.claude/skills/frontend-skill/` 또는 `~/.claude/skills/frontend-skill/` | `/` 메뉴 | `/frontend-skill` |
 | Mixdog | 플러그인 `22nsuk/frontend-skill`, 또는 `<Mixdog 데이터 폴더>/skills/frontend-skill/`에 복사. 기본 데이터 위치는 `~/.mixdog/data/` | 가용 스킬 목록(볼 수 있는 경우) | `$frontend-skill` |
 
-각 도구에서 설치 위치 하나를 선택한다. `~`는 사용자 홈, `<프로젝트>`는 사용할 프로젝트, `<Mixdog 데이터 폴더>`는 사용 중인 데이터 위치다. 상위 `skills/` 폴더가 없으면 만든다. 복사한 `frontend-skill/` 바로 아래에 `SKILL.md`, `references/`, `agents/`가 있어야 한다. 기존 동명 스킬은 덮어쓰기 전에 내용을 비교한다. 저장소를 복제하는 것만으로 각 도구에 설치되지는 않는다. Mixdog는 데이터 폴더의 동명 스킬을 플러그인보다 먼저 읽으므로 플러그인으로 바꿀 때는 데이터 폴더의 이전 설치본을 치운다.
+각 도구에서 설치 위치 하나를 선택한다. `~`는 사용자 홈, `<프로젝트>`는 사용할 프로젝트, `<Mixdog 데이터 폴더>`는 사용 중인 데이터 위치다. 복사한 `frontend-skill/` 바로 아래에 `SKILL.md`, `references/`, `agents/`가 있어야 한다. 저장소를 복제하는 것만으로 각 도구에 설치되지는 않는다.
 
 목록에 표시되는 것과 스킬이 실제로 로드되는 것은 다르다. 일상적인 요청에서는 스킬 이름을 생략할 수 있다. 자동 선택을 확인할 때는 명시 호출을 한 세션이 아닌 새 세션에서 이름 없이 요청한다. 실제 로드 여부는 사용 중인 도구의 실행 기록에서 확인한다.
 
