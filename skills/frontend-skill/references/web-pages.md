@@ -24,6 +24,8 @@ When a reference suggests linked views of the same material, consider showing a 
 
 Place the next action where the visitor has enough context to understand it. Label its actual result: navigating, downloading, requesting contact, and completing a purchase are different commitments. Repetition is useful only where the reading path makes the action otherwise difficult to find. Keep material the visitor uses once they act, such as a request to copy, a command, or setup steps, with that action unless it is also the clearest way to show what the offering is.
 
+Put prerequisites and consequences before the first instruction or control that can overwrite, delete, or submit something. For example, tell readers how to compare and back up local changes before showing the command that replaces their files.
+
 Check destinations and distinguish a working integration from a demonstrator. Do not invent a successful submission, endorsement, availability claim, or business detail. When necessary information is missing, make the uncertainty apparent and complete the remaining authorized work. Request clarification when it changes a consequential action.
 
 ## Inspect the page as a visitor
