@@ -8,7 +8,9 @@ Start from the questions a visitor needs answered: what this is, how it works or
 
 Compose the opening with enough context to orient the visitor and an appropriate next step. Its height follows the material and device. A large image, compact introduction, article opening, or comparison table can each be appropriate. Do not reserve a full screen or introduce an oversized headline simply because the page has a beginning.
 
-Use section boundaries to mark a change of question or subject. Remove repeated introductions and empty framing. Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence. Short pages do not need a fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
+Use section boundaries to mark a change of question or subject. Read across a pronounced transition with both sections in view. If it looks like the page ends before a necessary next step, carry a familiar cue across the boundary, such as heading treatment, alignment, or link style.
+
+Remove repeated introductions and empty framing. Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence. Short pages do not need a fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
 
 ## Make the subject visible
 
@@ -30,4 +32,4 @@ Check destinations and distinguish a working integration from a demonstrator. Do
 
 ## Inspect the page as a visitor
 
-Follow the intended reading route and its main links at the relevant display sizes. Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. Limit additional inspection to the material under review or changed and its concrete risks.
+Follow the intended reading route and its main links at the relevant display sizes. Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. After reflow or a change of state, compare captions and instructions with what is actually shown. If a control moves, refer to its visible name or action rather than a position that only holds in one layout. Limit additional inspection to the material under review or changed and its concrete risks.
