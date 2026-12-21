@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-labelledby="title">
+  <title id="title">작업대 옆의 파란 자전거</title>
+  <rect width="960" height="540" fill="#f5eedc"/>
+  <path fill="#edd7b2" d="M0 402h960v138H0z"/>
+  <path fill="#e1c39a" d="M65 133h287v244H65z"/>
+  <path fill="none" stroke="#ab7553" stroke-width="14" d="M81 258h255m-247 77h234M108 156v73m75-73v73m75-73v73"/>
+  <path fill="#a96e59" d="M24 397h362v25H24zm25 25h24v63H49zm288 0h24v63h-24z"/>
+  <circle cx="751" cy="239" r="176" fill="#edc474"/>
+  <g fill="none" stroke="#243853" stroke-width="13">
+    <circle cx="560" cy="360" r="72"/>
+    <circle cx="844" cy="360" r="72"/>
+  </g>
+  <g fill="none" stroke="#225b83" stroke-linecap="round" stroke-linejoin="round" stroke-width="16">
+    <path d="m560 360 84-125 71 125H560l84-125h151l-80 125m129 0-49-125-14-61h51m-188 61-12-38h-45"/>
+  </g>
+  <circle cx="715" cy="360" r="13" fill="#243853"/>
+</svg>
