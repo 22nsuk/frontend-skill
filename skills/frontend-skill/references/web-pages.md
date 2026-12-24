@@ -20,7 +20,7 @@ When an image leads, identify what visitors should recognize first. Use differen
 
 Keep illustrative or proposed content distinguishable from a photograph of a real customer's premises, a real result, or a verified endorsement. Retain helpful captions, source information, and accessible alternatives.
 
-On an expressive page, place the most memorable treatment where visitors encounter the material it reveals. A detail, transformation, or comparison can shape the sequence of the page. When visitors can try the product, consider whether making a choice and seeing its effect would explain the offering better than a separate introduction. A still composition can be equally effective when the result itself is what matters.
+On an expressive page, make the defining idea part of the path visitors naturally take through the material. A still composition can make a relationship apparent at a glance or let it emerge as people read. When visitors can try the product, consider whether a choice and its visible effect explain the offering better than a separate introduction. If that experience is central, make it easy to encounter without having to seek out an optional feature.
 
 When a reference suggests linked views of the same material, consider showing a useful result with the explanation of its parts. For example, a tool introduction could keep a copyable request visible while revealing why each clause is included, with both following the reader's current choices. Use this only when the explanation helps the visitor understand or use the result; a static annotated composition can express the same relationship without a view switch.
 
@@ -34,6 +34,8 @@ Check destinations and distinguish a working integration from a demonstrator. Do
 
 ## Inspect the page as a visitor
 
-Follow the intended reading route and its main links at the relevant display sizes. Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. After reflow or a change of state, compare captions and instructions with what is actually shown. If a control moves, refer to its visible name or action rather than a position that only holds in one layout. Limit additional inspection to the material under review or changed and its concrete risks.
+At the relevant display sizes, start from the default view and follow the prominent cues and main links. Where do visitors encounter the idea the page is meant to convey? Check whether it still comes through after reflow. For example, items that remain individually accessible may become hard to compare when they move apart. The arrangement can change to preserve the relationship.
+
+Check that actual assets, long headings, navigation, and overlays leave the key information and action reachable. Confirm the meaning of each prominent claim and action. After reflow or a change of state, compare captions and instructions with what is actually shown. If a control moves, refer to its visible name or action rather than a position that only holds in one layout. Limit additional inspection to the material under review or changed and its concrete risks.
 
 When an image carries the message, inspect it at its smallest intended size and in each substantially different crop, with nearby headings and controls in place. If the subject or essential lettering is hard to recognize, consider reframing, repositioning, or a small-size variant before replacing the image. If the subject blends into the background, a temporary grayscale view of the image can reveal similar lightness values. Judge the result in color and measure accessibility contrast separately.
