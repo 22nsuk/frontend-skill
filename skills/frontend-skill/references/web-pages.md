@@ -4,7 +4,9 @@ Use this reference when reviewing or designing how a public page explains an off
 
 ## Build a useful sequence
 
-Start from the questions a visitor needs answered: what this is, how it works or what it involves, whether it is relevant, what supports its claims, and what can happen next. Decide their order from the audience's familiarity and the material available. A product explanation, an event schedule, and a service directory need different structures. Choose what to include by the same questions, not by how the source material is organized: material written for another audience, such as a project's test coverage or development history, belongs only as far as it supports or qualifies a claim on the page. Link to the rest or leave it out.
+Start from what visitors came to do and what they already know. What is this, how does it work, why is it relevant, what supports its claims, and what can happen next? Let the visitor's role and the available material guide the order. Someone assessing a product may need to see a result and the conditions behind it. Someone ready to try it may learn more by making a choice and seeing its effect than by reading a separate introduction.
+
+Use those questions to select material from other sources. Details written for another audience, such as a project's test coverage or development history, belong only as far as they support or qualify a claim on the page. Link to the rest or leave it out.
 
 Compose the opening with enough context to orient the visitor and an appropriate next step. Its height follows the material and device. A large image, compact introduction, article opening, or comparison table can each be appropriate. Do not reserve a full screen or introduce an oversized headline simply because the page has a beginning.
 
@@ -20,7 +22,7 @@ When an image leads, identify what visitors should recognize first. Use differen
 
 Keep illustrative or proposed content distinguishable from a photograph of a real customer's premises, a real result, or a verified endorsement. Retain helpful captions, source information, and accessible alternatives.
 
-On an expressive page, make the defining idea part of the path visitors naturally take through the material. A still composition can make a relationship apparent at a glance or let it emerge as people read. When visitors can try the product, consider whether a choice and its visible effect explain the offering better than a separate introduction. If that experience is central, make it easy to encounter without having to seek out an optional feature.
+On an expressive page, make the defining idea part of the path visitors naturally take through the material. A still composition can make a relationship apparent at a glance or let it emerge as people read. If trying the product is central, make that experience easy to encounter without having to seek out an optional feature.
 
 When a reference suggests linked views of the same material, consider showing a useful result with the explanation of its parts. For example, a tool introduction could keep a copyable request visible while revealing why each clause is included, with both following the reader's current choices. Use this only when the explanation helps the visitor understand or use the result; a static annotated composition can express the same relationship without a view switch.
 

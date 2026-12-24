@@ -34,11 +34,15 @@ Ask only when a missing decision would materially change the permitted outcome a
 
 ## Form a visual direction
 
-For a new design or substantial redesign, decide what should receive attention first, what character suits the subject and audience, and what holds steady as the material changes. Where the identity is open, choose a distinctive property of the subject, such as a process, a setting, or a relationship. What would you design differently because of it? Let it guide what appears together, which words carry visual weight, the order of discovery, or what an action reveals. Share the direction briefly when it helps the user steer the work.
+For a new design or substantial redesign, decide what should receive attention first, what character suits the subject and audience, and what holds steady as the material changes. If the composition is open, briefly compare interpretations of the task before settling on a style. How would a different role for the audience or a different central question change what leads, what appears together, or what an action reveals?
 
-If the composition is open, briefly compare directions that differ in what leads or how the same material is organized. When the user asks for originality, creative risk, or your own point of view, weigh a less expected interpretation alongside a familiar one. How would each change what people notice first, feel, discover, or do? If both offer much the same experience, reconsider which aspect of the subject to emphasize. Weigh the tradeoffs for this audience and choose the direction that best serves the task and requested character. The comparison requires no extra mockups or approval.
+Where the identity is open, choose a distinctive property of the subject. What would you design differently because of it? If the brief lets you invent examples, settings, or imagery, consider whether another plausible choice would reveal something the first one hides.
 
-Confine experiments to choices the user left open. Preserve established decisions that serve the task. Familiar controls and comparison patterns can stay familiar. A small correction needs no new identity.
+When the user asks for originality, creative risk, or your own point of view, identify what people would expect in this category and which conventions help them. Compare that approach with a less expected one. If both offer much the same experience, reconsider what you emphasize. When the alternatives serve the task comparably well and are similarly clear and easy to use, favor the more distinctive way of expressing the subject.
+
+For implementation and mockups, explore uncertain choices that could change the direction before investing heavily in artwork or a full build. Use the simplest comparison that can resolve the question. If the decision depends on seeing type, imagery, or an interaction in context, try a quick rendering of just that part. No additional deliverable or approval is required.
+
+Confine experiments to choices the user left open. Preserve established decisions that serve the task. Familiar controls and comparison patterns can stay familiar. A small correction needs no new identity. Share the direction briefly when it helps the user steer the work.
 
 Use the reference in the role the user gives it:
 
@@ -94,7 +98,7 @@ Use the tools that are available to inspect the relevant result. For a review, u
 
 For implementation and mockups, open the result as the audience will receive it. For a new design or redesign, inspect the first render before polishing details. Look at the opening and a representative later section or state. Can readers find the main point, its qualifications, and any next action? Can they perceive the intended character without a designer's explanation?
 
-When the brief calls for originality, distinguish what makes the material memorable from what the presentation contributes. What impression, insight, or experience would be lost if the same material were presented in a way typical of its category? If an existing result is available, compare it with the new design, including when creating an additional option. Identify a meaningful difference beyond the title or accent color and judge how it serves the requested character.
+When the brief calls for originality, distinguish the appeal of the material from what its presentation contributes. Compared with a typical treatment of the same material, which visible choice or interaction changes what people notice, understand, feel, or do? Why does it matter here? If only the artwork or the explanation of the concept stands out, reconsider how the material is presented. If an existing result is available, also compare it with the new design, including when creating an additional option. Identify a meaningful difference beyond the title or accent color and judge how it serves the requested character.
 
 If the hierarchy is weak or the design falls short of the requested character or originality, revisit the decision responsible. Weigh the strongest alternative the brief allows, revise the composition, typography, or interaction where warranted, and check the affected view again before polishing.
 
