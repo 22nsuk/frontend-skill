@@ -4,15 +4,15 @@ Use this reference when reviewing or designing how a public page explains an off
 
 ## Build a useful sequence
 
-Start from what visitors came to do and what they already know. What is this, how does it work, why is it relevant, what supports its claims, and what can happen next? Let the visitor's role and the available material guide the order. Someone assessing a product may need to see a result and the conditions behind it. Someone ready to try it may learn more by making a choice and seeing its effect than by reading a separate introduction.
+Organize the page around what visitors need to discover, decide, or accomplish. Use their familiarity with the subject and the available material to decide what they can experience directly, what needs explanation or evidence, and what can be omitted.
 
-Use those questions to select material from other sources. Details written for another audience, such as a project's test coverage or development history, belong only as far as they support or qualify a claim on the page. Link to the rest or leave it out.
+Include details written for another audience, such as test coverage or development history, only where they support or qualify a claim. Link to the rest or leave it out.
 
-Compose the opening with enough context to orient the visitor and an appropriate next step. Its height follows the material and device. A large image, compact introduction, article opening, or comparison table can each be appropriate. Do not reserve a full screen or introduce an oversized headline simply because the page has a beginning.
+Give visitors enough context to begin. Let the material, the device, and how visitors proceed shape the opening's scale and its relationship to what follows.
 
 Use section boundaries to mark a change of question or subject. Read across a pronounced transition with both sections in view. If it looks like the page ends before a necessary next step, carry a familiar cue across the boundary, such as heading treatment, alignment, or link style.
 
-When the same material appears in several places, ask what each occurrence helps visitors understand or do next. A close look and a side-by-side comparison can complement each other. Remove repeated introductions, empty framing, and explanations that only restate what visitors have already experienced. Short pages need no fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
+Include a section only when it serves a purpose. When material recurs, ask what each appearance adds to understanding or action. Remove empty framing and explanations that only restate what visitors have already experienced.
 
 Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence.
 
