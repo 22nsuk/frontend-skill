@@ -12,7 +12,9 @@ Compose the opening with enough context to orient the visitor and an appropriate
 
 Use section boundaries to mark a change of question or subject. Read across a pronounced transition with both sections in view. If it looks like the page ends before a necessary next step, carry a familiar cue across the boundary, such as heading treatment, alignment, or link style.
 
-Remove repeated introductions and empty framing. Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence. Short pages do not need a fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
+When the same material appears in several places, ask what each occurrence helps visitors understand or do next. A close look and a side-by-side comparison can complement each other. Remove repeated introductions, empty framing, and explanations that only restate what visitors have already experienced. Short pages need no fixed inventory of sections, testimonials, pricing blocks, or repeated buttons.
+
+Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence.
 
 ## Make the subject visible
 
@@ -22,7 +24,7 @@ When an image leads, identify what visitors should recognize first. Use differen
 
 Keep illustrative or proposed content distinguishable from a photograph of a real customer's premises, a real result, or a verified endorsement. Retain helpful captions, source information, and accessible alternatives.
 
-On an expressive page, make the defining idea part of the path visitors naturally take through the material. A still composition can make a relationship apparent at a glance or let it emerge as people read. If trying the product is central, make that experience easy to encounter without having to seek out an optional feature.
+On an expressive page, make the defining idea part of the path visitors naturally take through the material. A still composition can make a relationship apparent at a glance or let it emerge as people read. If trying the product is central, make that experience easy to encounter. Where a choice helps visitors compare, interpret, or act on what follows, carry its result into that part of the page.
 
 When a reference suggests linked views of the same material, consider showing a useful result with the explanation of its parts. For example, a tool introduction could keep a copyable request visible while revealing why each clause is included, with both following the reader's current choices. Use this only when the explanation helps the visitor understand or use the result; a static annotated composition can express the same relationship without a view switch.
 
