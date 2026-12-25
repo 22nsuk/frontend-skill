@@ -34,12 +34,14 @@ Use this reference for decisions about task layout, input, navigation, retained 
 
 ## Check the behavior in scope
 
-When a choice affects several views, follow it into the next view and back where applicable. Check which values change, which stay fixed, and whether the next action uses the item and values the view suggests.
+Check how a choice affects the current result, what stays fixed, and whether the next action uses the displayed values. Follow it into the next view and back when those paths exist. For navigation, use the actual menu or scrolling interaction to reach the destination at the relevant width.
+
+### Search and browser capabilities
 
 For search, check the matching records and count, no results, and recovery after clearing the query. If several fields are searched independently, try a query made from the end of one field and the start of the next. It must not match just because their text ran together. Preserve intentional cross-field search.
 
 When a key action relies on browser capabilities such as copying, downloading, or sharing, check what happens when the capability is unavailable or denied. Offer a usable alternative where available within the same permissions, such as selectable text for manual copying. If no permitted alternative exists, explain the restriction without bypassing it. Tell the user what remains to do; selecting text is not a successful copy.
 
-For a submission review, inspect the contract and existing evidence without sending data; identify any outcome they do not establish. After a submission change, try its established keyboard and pointer paths with valid test input in a confirmed sandbox or local mock. Check that client-side validation still blocks the inputs it previously rejected and that server-side errors reach the user. Where a retry is safe, retry with the retained input. Confirm that one retry activation sends one submission, the operation takes effect only once overall, and the displayed state reflects the result. Compare the test request's method, destination, encoding, and field values with the existing contract. For a navigation layout check, use the available menu or scrolling interaction to reach the destination at the relevant width.
+### Submission and retry
 
-For an illustrative product preview, make simulated behavior and sample data clear. Inspect its presentation and any implemented interactions, but do not treat a convincing mockup as evidence of persistence, permissions, or service integration.
+For a submission review, inspect the contract and existing evidence without sending data; identify any outcome they do not establish. After a submission change, try its established keyboard and pointer paths with valid test input in a confirmed sandbox or local mock. Check that client-side validation still blocks the inputs it previously rejected and that server-side errors reach the user. Where a retry is safe, retry with the retained input. Confirm that one retry activation sends one submission, the operation takes effect only once overall, and the displayed state reflects the result. Compare the test request's method, destination, encoding, and field values with the existing contract.

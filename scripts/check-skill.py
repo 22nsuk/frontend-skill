@@ -18,6 +18,7 @@ REQUIRED_FILES = (
     "agents/openai.yaml",
     "references/data-and-reading.md",
     "references/product-ui.md",
+    "references/verification.md",
     "references/web-pages.md",
 )
 METADATA_FILES = ("SKILL.md", "agents/openai.yaml")
