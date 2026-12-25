@@ -22,7 +22,7 @@ Protect supplied content, qualifications, figures, brand assets, working behavio
 
 ## Choose a direction
 
-When a new design or substantial redesign leaves the composition open, briefly compare interpretations of the subject before reaching for category conventions. Each should satisfy the brief. What does someone notice first, and what can they discover or do next? If the answers converge, question a shared assumption the brief leaves open, including any examples or imagery you may invent. If the plan could fit unrelated subjects unchanged, reconsider which choices about emphasis, grouping, or interaction actually serve this audience and material.
+When a new design or substantial redesign leaves the composition open, briefly compare interpretations of the subject before reaching for category conventions. Each should satisfy the brief. What does someone notice first, and what can they discover or do next? If the answers converge, question a shared assumption the brief leaves open, including any examples or imagery you may invent. If the plan could fit unrelated subjects unchanged, or you could have arrived at it from the subject alone, reconsider how emphasis, grouping, or interaction could better serve this particular audience and material.
 
 Compare what distinguishes the alternatives before investing in hard-to-replace assets or structure. A sketch of relationships or a sequence of states may suffice. For implementation or mockups, render only what you need when the decision depends on seeing or using it. No extra deliverable or approval is required.
 
