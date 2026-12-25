@@ -4,7 +4,9 @@ Use this reference when reviewing or designing how a public page explains an off
 
 ## Build a useful sequence
 
-Decide what visitors can experience directly, what needs explanation or evidence, and what they can skip, given what they already know.
+Given what visitors already know, decide what they can experience directly, what needs explanation or evidence, and what they can skip. Distinguish what they need immediately from details they may consult later.
+
+When the answer depends on someone's circumstances, help them find the relevant case without working through every alternative. A clear heading, a direct link, or a choice that reveals a matching result can each work. Keep the wider comparison available where it matters.
 
 Include details written for another audience, such as test coverage or development history, only where they support or qualify a claim. Link to the rest or leave it out.
 
@@ -14,7 +16,7 @@ Use section boundaries to mark a change of question or subject. Read across a pr
 
 Include a section only when it serves a purpose. When material recurs, ask what each appearance adds to understanding or action. Remove empty framing and explanations that only restate what visitors have already experienced.
 
-Put a condition that changes the meaning of an offer or the decision to act beside the claim or action it qualifies, not only in a footer or FAQ. Keep secondary details available without giving them the same prominence.
+Keep conditions that change the meaning of a claim or the decision to act visible beside the relevant claim or action, even when secondary details are collapsed.
 
 ## Make the subject visible
 
