@@ -22,10 +22,11 @@
 | `SKILL.md` | 작업 범위, 공통 디자인 판단, 필요한 참조 선택, 변경한 결과의 확인 |
 | `references/web-pages.md` | 소개·홍보·안내 페이지의 설명 순서, 실제 자료와 다음 행동 |
 | `references/product-ui.md` | 탐색·입력·작업 밀도·상태·오류와 복구 |
-| `references/data-and-reading.md` | 수치·비교·차트·출처, 긴 읽기와 요청된 출력 |
+| `references/data-and-reading.md` | 수치·비교·차트·출처와 긴 읽기 |
+| `references/verification.md` | 작업에 해당하는 배치·접근성·내용·출력 검사 방법 |
 | `agents/openai.yaml` | Codex의 표시 이름·짧은 설명·호출 예시 |
 
-참조 문서는 바뀌는 정보나 동작에 따라 필요한 부분만 읽는다. 작은 간격 수정에 세 참조를 모두 읽도록 요구하지 않는다.
+참조 문서는 바뀌는 정보나 동작에 따라 필요한 부분만 읽는다. 작은 간격 수정에 모든 참조를 읽도록 요구하지 않는다.
 
 ## 설치와 호출
 
@@ -65,4 +66,4 @@ Codex와 Claude Code에는 저장소의 `skills/frontend-skill/` 폴더 전체�
 
 제공된 사실과 조건은 유지하되 문장은 자연스럽게 다듬을 수 있다. 외부 글꼴·이미지·패키지·서비스 연결 없이 로컬에서 열 수 있는 페이지로 만든다.
 
-자료의 사실 기준은 이 저장소의 `README.md`, `skills/frontend-skill/SKILL.md`, 세 참조 문서와 `agents/openai.yaml`이다. 이 자료에 없는 사용자 수, 고객 사례, 성과 수치, 가격은 제공되지 않았다.
+자료의 사실 기준은 이 저장소의 `README.md`, `skills/frontend-skill/SKILL.md`, 참조 문서 네 개와 `agents/openai.yaml`이다. 이 자료에 없는 사용자 수, 고객 사례, 성과 수치, 가격은 제공되지 않았다.

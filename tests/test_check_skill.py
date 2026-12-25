@@ -15,6 +15,7 @@ REQUIRED_RESOURCES = (
     "agents/openai.yaml",
     "references/data-and-reading.md",
     "references/product-ui.md",
+    "references/verification.md",
     "references/web-pages.md",
 )
 CODEX_FIELDS = {

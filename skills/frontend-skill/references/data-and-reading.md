@@ -1,6 +1,6 @@
 # Data displays and reading flows
 
-Use this reference for decisions about data displays, comparisons, evidence, or sustained reading. Apply only the relevant sections. Treat a new print or export path as a requirement only when it belongs to the requested deliverable; a standalone document that readers may print or save as PDF, such as a handoff note or a report, includes the browser's print path even without a dedicated print layout. Preserve existing paths affected by the work.
+Select the section for the reader's question and the representation in use.
 
 ## Preserve substance
 
@@ -12,7 +12,7 @@ Do not silently remove an existing claim because its support is missing. Mark it
 
 Format numbers consistently within each semantic field. Choose precision, separators, signs, and abbreviations according to the measure and its meaningful accuracy. Do not force currencies, counts, rates, and durations into a shared decimal format. Preserve exact values where the task requires them, even when an overview uses rounded labels.
 
-## Make comparisons legible
+## Scales and chart marks
 
 Choose the measure before the chart. If the reader asks about total volume, lead with totals. If they ask about pace, compare rates on the same basis, such as completions per operating day, and show the original counts and denominators with their units. If a denominator is unknown or zero, show what is known without inferring a rate from the total.
 
@@ -26,6 +26,8 @@ For aligned bars on a shared scale, check the rendered baseline and available pl
 
 For dense or repeated observations, inspect mark and label bounds at the intended plot widths. If overlap hides the number or identity of observations, separate marks along a direction that carries no data, expose coincident counts, or choose a representation that still answers the reader's question. Preserve positions on meaningful axes and do not silently omit outliers to create space. Do not treat a lookup table as a remedy for a distribution that hides its density. When the marks are also pointer targets, apply the target-size check at every intended plot width; separating marks along the direction that carries no data can provide that spacing as well.
 
+## Tables and narrow layouts
+
 Use a shared width and cell-spacing policy for tables in one reading flow. Allow wider or narrower tables when their content or comparison benefits, rather than stretching to fill the screen. Size columns for their fields instead of forcing unrelated tables to use the same column widths. At the intended wide widths, inspect actual wrapping and row heights; reduce excess cell space before shrinking informative text.
 
 On a narrow screen, keep each record's identity in view with the values its reader compares. A compact table may suit a comparison across records, but column count alone does not establish fit. Unless the actual labels, values, and qualifications have been shown to fit at the intended width, make the recommendation conditional: if long plan names or fee conditions push comparable prices apart, group prices by fee type and label each with its plan.
@@ -34,9 +36,13 @@ For lookup within a record, if local horizontal scrolling would separate its ide
 
 Restacking trades horizontal scrolling for length. Every cell given its own line makes each record taller, so a reader scanning for one record among many sees fewer at a time. After restacking, measure a record's height or count the records visible on one screen, and compare it with the layout being replaced. If far fewer fit, let short values, such as figures with units or a status, sit side by side, each keeping the label it needs, and reserve full lines for content that needs the width. Do not win the space back by removing values, and decide whether a label stays by the test above, not by the room it takes. When CSS lays out a restacked cell as a grid or flex row of label and value, wrap the cell's content in one element; otherwise each run of text and each link becomes a separate item, and part of the value can move into the label's column.
 
+## Scope and filters
+
 When a heading or summary characterizes a set, such as its spread, breadth, or exceptions, let readers inspect the whole set or its distribution, not only selected examples. Mark members that are not directly comparable, such as leveraged instruments or values measured on another basis, and state which members are excluded or missing.
 
 Where filters affect only part of a view, name the scope where readers see the figures: for example, “All locations” above a fixed summary and “Matching locations” above a filtered table. Keep a report-wide summary tied to the full set even when no rows match. A summary of matching records, by contrast, should follow the applied filters.
+
+## Chart interpretation and access
 
 When adapting a reference's comparison or annotation layout, connect it to an actual question in the report. For example, two comparable observations can share a row with their dates, units, difference, and source access, keeping qualifications beside the affected values. Do not invent intervening observations to reproduce a reference's curve.
 
@@ -56,4 +62,4 @@ Use progressive disclosure for secondary calculations, examples, or background w
 
 ## Check the affected output
 
-Check only what is under review or affected by the change: value and label accuracy, missing-data states, scale interpretation, source access, responsive associations, links from overview marks to their records, and disclosure controls. Test existing print or export paths when they are under review or the changed content, layout, or behavior can affect them, new paths when requested, and the browser's print path of a standalone document that readers may print. Browsers omit background colors when printing by default, so light text on a dark block can disappear. Inspect the resulting artifact for clipping, page breaks, legends, and essential conditions; keep the headings and scales needed to interpret values available across page breaks. For a filtered handout, check that readers can still tell what a measure counts, such as visits or distinct visitors, using the handout alone. Respect the application's existing delivery model. Do not require new interactions, a single-file format, or a theme change merely to apply this guidance. Limit claims about application behavior to what was verified.
+Check only what is under review or affected by the change: value and label accuracy, missing-data states, scale interpretation, source access, responsive associations, links from overview marks to their records, and disclosure controls. Limit claims about application behavior to what was verified.
